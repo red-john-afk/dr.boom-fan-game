@@ -37,6 +37,17 @@ export function createRoster() {
   }));
 }
 
+/** Create a single hero object for gameplay (player or enemy). */
+export function createHero(id, x, y, s, phase = 0) {
+  const spec = ROSTER_SPECS.find((r) => r.id === id) || ROSTER_SPECS[0];
+  return {
+    ...spec,
+    x, y, homeX: x, homeY: y, s,
+    facing: 1, vx: 0, vy: 0, walkPhase: 0, moving: 0,
+    phase, cape: null, siphonOn: false,
+  };
+}
+
 /**
  * Place the six characters in a showcase formation.
  * Desktop: Doom in the middle, two flankers behind, Reed in front.
@@ -357,10 +368,13 @@ function drawDoomCape(ctx, ch, t) {
     x: pts[N - 1].x + lastT.x * (17 + 3 * Math.sin(t * 4.2)) + lastN.x * side * 4,
     y: pts[N - 1].y + lastT.y * (17 + 3 * Math.sin(t * 4.2)) + lastN.y * side * 4,
   };
-  fillPoly(ctx, [[A[N - 1].x, A[N - 1].y], [tip.x, tip.y], [B[N - 1].x, B[N - 1].y]], '#006b3b', 3.6);
+  const siphon = !!ch.siphonOn;
+  fillPoly(ctx, [[A[N - 1].x, A[N - 1].y], [tip.x, tip.y], [B[N - 1].x, B[N - 1].y]], siphon ? '#ffb300' : '#006b3b', 3.6);
 
-  // Segmented cloth panels.
-  const colors = ['#00b862', '#00a859', '#00964f', '#00a859', '#008f4c', '#007a42', '#006b3b'];
+  // Segmented cloth panels. Siphon Mode flares the cape bright gold/emerald.
+  const colors = siphon
+    ? ['#ffe57f', '#ffd600', '#ffb300', '#ffd600', '#ffc400', '#ff9d00', '#ffb300']
+    : ['#00b862', '#00a859', '#00964f', '#00a859', '#008f4c', '#007a42', '#006b3b'];
   for (let i = 0; i < N - 1; i++) {
     ctx.beginPath();
     ctx.moveTo(A[i].x, A[i].y);
@@ -400,8 +414,8 @@ function drawDoomCape(ctx, ch, t) {
     if (i === 0) ctx.moveTo(px, py);
     else ctx.lineTo(px, py);
   }
-  ctx.strokeStyle = rgba('#b9f6ca', 0.3);
-  ctx.lineWidth = 2.8;
+  ctx.strokeStyle = rgba(siphon ? '#fff7c2' : '#b9f6ca', siphon ? 0.6 : 0.3);
+  ctx.lineWidth = siphon ? 3.4 : 2.8;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.stroke();
@@ -584,8 +598,13 @@ function drawDoom(ctx, ch, t) {
 
   // Additive gauntlet bloom + drifting motes.
   const glowPulse = 0.85 + 0.15 * Math.sin(t * 4.2);
-  drawGlow(ctx, -54 - armSway * 0.2, -82, 44, '#00e676', 0.34 * glowPulse);
-  drawGlow(ctx, 54 + armSway * 0.2, -82, 44, '#00e676', 0.34 * glowPulse);
+  const siphonGlow = !!ch.siphonOn;
+  const glowColor = siphonGlow ? '#ffd600' : '#00e676';
+  drawGlow(ctx, -54 - armSway * 0.2, -82, siphonGlow ? 58 : 44, glowColor, 0.34 * glowPulse);
+  drawGlow(ctx, 54 + armSway * 0.2, -82, siphonGlow ? 58 : 44, glowColor, 0.34 * glowPulse);
+  if (siphonGlow) {
+    drawGlow(ctx, 0, -80, 96, '#00e676', 0.16 * glowPulse);
+  }
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   for (const sd of [-1, 1]) {
@@ -594,7 +613,7 @@ function drawDoom(ctx, ch, t) {
       const rr = 25 + 5 * Math.sin(t * 3 + j);
       const px = sd * (54 + armSway * 0.2) + Math.cos(a) * rr;
       const py = -82 + Math.sin(a) * rr * 0.7;
-      ctx.fillStyle = rgba('#b9f6ca', 0.55 + 0.3 * Math.sin(t * 5 + j));
+      ctx.fillStyle = rgba(siphonGlow ? '#fff3b0' : '#b9f6ca', 0.55 + 0.3 * Math.sin(t * 5 + j));
       ctx.beginPath();
       ctx.arc(px, py, 1.8, 0, TAU);
       ctx.fill();
@@ -883,7 +902,7 @@ function drawSpider(ctx, ch, t) {
    3. DR. STRANGE — high collar, crimson cloak, golden mandalas
    -------------------------------------------------------------------------- */
 
-function drawMandala(ctx, cx, cy, t, dir, size) {
+export function drawMandala(ctx, cx, cy, t, dir, size) {
   ctx.save();
   ctx.translate(cx, cy);
   ctx.globalCompositeOperation = 'lighter';
@@ -2234,7 +2253,8 @@ const DRAWERS = {
 };
 
 export function drawCharacter(ctx, ch, t, dt) {
-  const draw = DRAWERS[ch.id];
+  // Gameplay enemies carry a numeric entity id, so fall back to their hero type.
+  const draw = DRAWERS[ch.id] || DRAWERS[ch.type] || DRAWERS[ch.heroId];
   if (!draw) return;
   const breathe = Math.sin(t * 2.1 + ch.phase);
 

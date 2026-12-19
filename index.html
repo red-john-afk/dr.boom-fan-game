@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#11131a">
-  <meta name="description" content="Doom's Arena — a dark comic-book character showcase built with HTML5 Canvas and vanilla JavaScript.">
-  <title>Doom's Arena // Roster Showcase</title>
+  <meta name="description" content="Doom's Arena — a top-down comic-book arena roguelite. Fight the Marvel heroes, siphon their powers and survive the waves as Dr. Doom.">
+  <title>Doom's Arena // Roguelite</title>
 
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23090a0f'/%3E%3Crect x='6' y='6' width='52' height='52' fill='%2300e676' stroke='%23090a0f' stroke-width='6'/%3E%3Ctext x='32' y='47' font-family='Arial Black,Arial,sans-serif' font-size='40' font-weight='900' text-anchor='middle' fill='%23090a0f'%3ED%3C/text%3E%3C/svg%3E">
 
@@ -17,66 +17,136 @@
 </head>
 <body>
   <main class="stage">
-    <canvas id="game" aria-label="Doom's Arena: Dr. Doom, Spider-Man, Dr. Strange, Thor, Scarlet Witch and Reed Richards stand in a dark comic-book courtyard.">
+    <canvas id="game" aria-label="Doom's Arena: a top-down comic-book battle between Dr. Doom and waves of Marvel heroes.">
       Your browser needs Canvas support to show Doom's Arena.
     </canvas>
 
     <div class="hud">
-      <header class="comic-panel brand">
-        <div class="brand__inner">
-          <p class="brand__kicker">LATVERIA <span>//</span> COURTYARD 07</p>
-          <h1 class="brand__title">DOOM<span>'S</span> ARENA</h1>
-          <p class="brand__issue">ISSUE #01 <i></i> ROSTER SHOWCASE</p>
-        </div>
-      </header>
+      <div class="hud-left">
+        <header class="comic-panel brand">
+          <div class="brand__inner">
+            <p class="brand__kicker">LATVERIA <span>//</span> COURTYARD 07</p>
+            <h1 class="brand__title">DOOM<span>'S</span> ARENA</h1>
+          </div>
+        </header>
 
-      <aside class="comic-panel status" aria-label="Player status">
-        <div class="status__inner">
-          <div class="status__top">
-            <span class="status__sigil" aria-hidden="true">D</span>
-            <div class="status__who">
-              <span class="status__kicker">PLAYER ONE</span>
-              <strong>DR. DOOM</strong>
+        <aside class="comic-panel vitals" aria-label="Player status">
+          <div class="vitals__inner">
+            <div class="vitals__top">
+              <span class="status__sigil" aria-hidden="true">D</span>
+              <div class="status__who">
+                <span class="status__kicker">PLAYER ONE</span>
+                <strong>DR. DOOM</strong>
+              </div>
+              <span class="vitals__wave">WAVE <b id="waveNum">01</b></span>
             </div>
-            <span class="status__live"><i></i>LIVE</span>
+
+            <div class="bar-row">
+              <span class="bar-row__label">HP</span>
+              <div class="bar bar--hp" role="progressbar" aria-label="Health"><i id="hpFill"></i></div>
+              <b class="bar-row__value" id="hpText">100/100</b>
+            </div>
+            <div class="bar-row">
+              <span class="bar-row__label">LV <b id="lvlText">1</b></span>
+              <div class="bar bar--xp" role="progressbar" aria-label="Experience"><i id="xpFill"></i></div>
+              <b class="bar-row__value" id="xpText">0/36</b>
+            </div>
+
+            <div class="vitals__bottom">
+              <span id="hostileText">HOSTILES 03</span>
+              <span id="siphonHint">[C] SIPHON READY</span>
+            </div>
           </div>
-          <div class="meter">
-            <span class="meter__label">ARMOR</span>
-            <div class="meter__track"><div class="meter__fill"></div></div>
-            <b>100</b>
+        </aside>
+      </div>
+
+      <aside class="comic-panel scorebox" aria-label="Score and kills">
+        <div class="scorebox__inner">
+          <div class="scorebox__col">
+            <span>SCORE</span>
+            <b id="scoreText">000000</b>
           </div>
-          <div class="meter meter--gold">
-            <span class="meter__label">ARCANE CELL</span>
-            <div class="meter__track"><div class="meter__fill"></div></div>
-            <b>100</b>
+          <div class="scorebox__col scorebox__col--kills">
+            <span>KILLS</span>
+            <b id="killsText">0</b>
           </div>
         </div>
       </aside>
 
-      <section class="comic-panel controls" aria-label="Controls">
-        <div class="controls__inner">
-          <span class="controls__label">MOVE DR. DOOM</span>
-          <div class="keys" aria-label="W A S D or arrow keys">
-            <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>
-            <span class="keys__or">OR</span>
-            <kbd class="key--arrow">&#8593;</kbd><kbd class="key--arrow">&#8592;</kbd><kbd class="key--arrow">&#8595;</kbd><kbd class="key--arrow">&#8594;</kbd>
+      <button id="muteBtn" class="mute-btn" type="button" aria-pressed="false" aria-label="Toggle sound (M)">
+        <span class="mute-btn__icon" id="muteIcon" aria-hidden="true">&#9835;</span>
+        <span id="muteLabel">SOUND ON</span>
+        <kbd>M</kbd>
+      </button>
+
+      <section class="hud-abilities" aria-label="Abilities">
+        <div class="comic-panel slot slot--dash" id="slotDash">
+          <div class="slot__inner">
+            <div class="slot__head">
+              <kbd>SPACE</kbd>
+              <span class="slot__state" id="dashState">READY</span>
+            </div>
+            <strong class="slot__name">DASH</strong>
+            <div class="slot__bar"><i id="dashFill"></i></div>
+          </div>
+        </div>
+
+        <div class="comic-panel slot slot--siphon" id="slotSiphon">
+          <div class="slot__inner">
+            <div class="slot__head">
+              <kbd>C</kbd>
+              <span class="slot__state" id="siphonState">OFF</span>
+            </div>
+            <strong class="slot__name">SIPHON</strong>
+            <div class="slot__bar"><i id="siphonFill"></i></div>
+          </div>
+        </div>
+
+        <div class="comic-panel slot slot--ult" id="slotUlt">
+          <div class="slot__inner">
+            <div class="slot__head">
+              <kbd>Q / RMB</kbd>
+              <span class="slot__state" id="ultState">EMPTY</span>
+            </div>
+            <strong class="slot__name" id="ultName">ULTIMATE</strong>
+            <span class="slot__sub" id="ultPower">STEAL A POWER</span>
+            <div class="slot__bar"><i id="ultFill"></i></div>
           </div>
         </div>
       </section>
 
-      <aside class="comic-panel roster" aria-label="Roster count">
-        <div class="roster__inner">
-          <span class="roster__count" aria-hidden="true">06</span>
-          <div class="roster__text">
-            <span class="roster__kicker">ON THE FLOOR</span>
-            <strong>ROSTER SHOWCASE</strong>
-          </div>
+      <div id="waveBanner" class="wave-banner" aria-live="polite">
+        <span id="waveBannerTitle"></span>
+        <small id="waveBannerSub"></small>
+      </div>
+    </div>
+
+    <div id="levelUp" class="overlay" hidden>
+      <div class="levelup" role="dialog" aria-modal="true" aria-labelledby="levelUpTitle">
+        <p class="levelup__eyebrow">LEVEL UP <span>//</span> <b id="levelUpNum">LEVEL 2</b> <em id="levelUpPending">PICK ONE UPGRADE</em></p>
+        <h2 class="levelup__title" id="levelUpTitle">CHOOSE YOUR <span>POWER</span></h2>
+        <div id="upgradeCards" class="cards"></div>
+        <p class="hint">CLICK A CARD OR PRESS <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></p>
+      </div>
+    </div>
+
+    <div id="gameOver" class="overlay overlay--over" hidden>
+      <div class="defeat" role="dialog" aria-modal="true" aria-labelledby="defeatTitle">
+        <p class="defeat__eyebrow">LATVERIAN THRONE <span>//</span> VACANT</p>
+        <h2 class="defeat__title" id="defeatTitle">DEFEATED</h2>
+        <div class="defeat__stats">
+          <div><span>WAVE</span><b id="goWave">01</b></div>
+          <div><span>KILLS</span><b id="goKills">0</b></div>
+          <div><span>POWERS STOLEN</span><b id="goSteals">0</b></div>
+          <div><span>SCORE</span><b id="goScore">0</b></div>
         </div>
-      </aside>
+        <button id="playAgain" class="comic-btn" type="button">PLAY AGAIN <span aria-hidden="true">&#8635;</span></button>
+        <p class="hint">PRESS <kbd>ENTER</kbd> TO RESTART</p>
+      </div>
     </div>
   </main>
 
-  <noscript>Doom's Arena needs JavaScript to draw the courtyard and its roster.</noscript>
+  <noscript>Doom's Arena needs JavaScript to draw the courtyard and run the fight.</noscript>
   <script type="module" src="./main.js"></script>
 </body>
 </html>
