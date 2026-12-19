@@ -1,0 +1,504 @@
+/* ==========================================================================
+   DOOM'S ARENA — comic UI shell
+   Dark comic noir: slate panels, thick ink, hard shadows, emerald accents.
+   ========================================================================== */
+
+:root {
+  --ink: #090a0f;
+  --slate-950: #0d0f15;
+  --slate-900: #11131a;
+  --slate-800: #171b24;
+  --slate-700: #1e2330;
+  --slate-600: #2a3142;
+  --paper: #eef2f7;
+  --muted: #93a0b6;
+  --dim: #6f7b90;
+
+  --emerald: #00e676;
+  --emerald-mid: #00a859;
+  --emerald-hot: #b9f6ca;
+  --gold: #ffd600;
+  --crimson: #ff1744;
+  --cyan: #00e5ff;
+
+  --font-display: "Bangers", Impact, "Arial Black", sans-serif;
+  --font-hud: "Archivo Black", "Arial Black", Arial, sans-serif;
+
+  --edge: 26px;
+  --skew: -6deg;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--slate-900);
+  overscroll-behavior: none;
+}
+
+body {
+  color: var(--paper);
+  font-family: var(--font-hud);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.stage {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 56%, #1b202c 0%, #13161e 48%, #0c0e14 100%);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#game {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+
+/* --------------------------------------------------------------------------
+   HUD layer
+   -------------------------------------------------------------------------- */
+
+.hud {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.comic-panel {
+  position: absolute;
+  background: linear-gradient(135deg, var(--slate-700) 0%, var(--slate-800) 54%, #131720 100%);
+  border: 3px solid var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
+  transform: skewX(var(--skew));
+}
+
+.comic-panel > * {
+  transform: skewX(calc(var(--skew) * -1));
+}
+
+/* Brand plate ------------------------------------------------------------- */
+
+.brand {
+  top: var(--edge);
+  left: var(--edge);
+  padding: 12px 26px 13px 22px;
+  overflow: hidden;
+}
+
+.brand::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 8px;
+  background: var(--emerald);
+  border-right: 3px solid var(--ink);
+}
+
+.brand::after {
+  /* Faint Ben-Day dots printed into the panel, like a comic cover corner. */
+  content: "";
+  position: absolute;
+  top: -20px;
+  right: -14px;
+  width: 110px;
+  height: 110px;
+  background-image: radial-gradient(rgba(0, 230, 118, 0.28) 1.7px, transparent 1.9px);
+  background-size: 9px 9px;
+  transform: rotate(18deg);
+  pointer-events: none;
+}
+
+.brand__inner {
+  position: relative;
+  z-index: 1;
+}
+
+.brand__kicker {
+  margin: 0 0 2px;
+  color: var(--emerald);
+  font-size: 9px;
+  line-height: 1.3;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  text-shadow: 1px 1px 0 var(--ink);
+}
+
+.brand__kicker span {
+  color: var(--gold);
+}
+
+.brand__title {
+  margin: 0;
+  color: var(--paper);
+  font-family: var(--font-display);
+  font-size: clamp(38px, 4.1vw, 60px);
+  font-weight: 400;
+  line-height: 0.9;
+  letter-spacing: 0.035em;
+  text-shadow: 3px 3px 0 var(--ink);
+  white-space: nowrap;
+}
+
+.brand__title span {
+  color: var(--emerald);
+  margin-left: 0.04em;
+}
+
+.brand__issue {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 5px 0 0;
+  color: #aab5c8;
+  font-size: 8px;
+  line-height: 1.3;
+  letter-spacing: 0.2em;
+  white-space: nowrap;
+}
+
+.brand__issue i {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  background: var(--gold);
+  border: 1px solid var(--ink);
+  transform: rotate(45deg);
+}
+
+/* Player status ----------------------------------------------------------- */
+
+.status {
+  top: var(--edge);
+  right: var(--edge);
+  width: 286px;
+  padding: 11px 15px 12px;
+}
+
+.status__inner {
+  display: block;
+}
+
+.status__top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.status__sigil {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 39px;
+  height: 39px;
+  padding-top: 2px;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 29px;
+  line-height: 1;
+  background: var(--emerald);
+  border: 3px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+.status__who {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.status__kicker {
+  color: var(--emerald);
+  font-size: 8px;
+  line-height: 1.2;
+  letter-spacing: 0.2em;
+}
+
+.status__who strong {
+  color: var(--paper);
+  font-size: 15px;
+  line-height: 1.1;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.status__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 3px 5px 2px;
+  color: var(--ink);
+  font-size: 7px;
+  line-height: 1;
+  letter-spacing: 0.12em;
+  background: var(--emerald);
+  border: 2px solid var(--ink);
+  box-shadow: 1.5px 1.5px 0 var(--ink);
+}
+
+.status__live i {
+  width: 5px;
+  height: 5px;
+  background: var(--ink);
+  border-radius: 50%;
+  animation: live-blink 1.3s steps(2, start) infinite;
+}
+
+@keyframes live-blink {
+  50% { opacity: 0.25; }
+}
+
+.meter {
+  display: grid;
+  grid-template-columns: 74px 1fr 23px;
+  align-items: center;
+  gap: 7px;
+  margin-top: 7px;
+}
+
+.meter__label {
+  color: #aab5c8;
+  font-size: 7.5px;
+  line-height: 1;
+  letter-spacing: 0.13em;
+  white-space: nowrap;
+}
+
+.meter__track {
+  height: 10px;
+  overflow: hidden;
+  background: #0d1017;
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+.meter__fill {
+  width: 100%;
+  height: 100%;
+  background:
+    repeating-linear-gradient(90deg, var(--emerald) 0 11px, var(--emerald-mid) 11px 13px);
+}
+
+.meter--gold .meter__fill {
+  background:
+    repeating-linear-gradient(90deg, var(--gold) 0 11px, #d4a900 11px 13px);
+}
+
+.meter--gold .meter__label {
+  color: #e8cf62;
+}
+
+.meter b {
+  color: var(--paper);
+  font-size: 10px;
+  line-height: 1;
+  text-align: right;
+  text-shadow: 1px 1px 0 var(--ink);
+}
+
+/* Controls ---------------------------------------------------------------- */
+
+.controls {
+  bottom: var(--edge);
+  left: var(--edge);
+  padding: 9px 15px 9px 15px;
+}
+
+.controls__inner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.controls__label {
+  color: #b7c2d4;
+  font-size: 8px;
+  line-height: 1.2;
+  letter-spacing: 0.2em;
+  white-space: nowrap;
+}
+
+.keys {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.keys kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 25px;
+  height: 24px;
+  padding: 2px 5px 1px;
+  color: var(--paper);
+  font-family: var(--font-hud);
+  font-size: 10px;
+  line-height: 1;
+  background: var(--slate-950);
+  border: 2.5px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+.keys kbd.key--arrow {
+  color: var(--emerald);
+  font-size: 12px;
+}
+
+.keys__or {
+  margin: 0 3px;
+  color: var(--dim);
+  font-size: 7.5px;
+  letter-spacing: 0.14em;
+}
+
+/* Roster plate ------------------------------------------------------------ */
+
+.roster {
+  right: var(--edge);
+  bottom: var(--edge);
+  padding: 7px 15px 8px 11px;
+}
+
+.roster__inner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.roster__count {
+  color: var(--gold);
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 400;
+  line-height: 0.9;
+  letter-spacing: 0.02em;
+  text-shadow: 2.5px 2.5px 0 var(--ink);
+}
+
+.roster__text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.roster__kicker {
+  color: var(--gold);
+  font-size: 7.5px;
+  line-height: 1;
+  letter-spacing: 0.19em;
+}
+
+.roster__text strong {
+  color: var(--paper);
+  font-size: 10px;
+  line-height: 1.1;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+/* --------------------------------------------------------------------------
+   Responsive adjustments
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 1100px) {
+  :root { --edge: 18px; }
+
+  .brand { padding: 10px 20px 11px 18px; }
+  .brand__title { font-size: clamp(34px, 5vw, 48px); }
+  .status { width: 254px; padding: 9px 12px 10px; }
+  .status__sigil { width: 34px; height: 34px; font-size: 25px; }
+  .status__who strong { font-size: 13px; }
+  .meter { grid-template-columns: 66px 1fr 22px; gap: 6px; }
+  .roster { padding: 6px 12px 7px 9px; }
+  .roster__count { font-size: 30px; }
+}
+
+@media (max-width: 860px) {
+  .roster { display: none; }
+
+  .controls { padding: 8px 11px; }
+  .controls__label { display: none; }
+}
+
+@media (max-width: 680px) {
+  :root { --edge: 12px; }
+
+  .brand { padding: 8px 15px 9px 14px; }
+  .brand::before { width: 6px; border-right-width: 2.5px; }
+  .brand__kicker { font-size: 7px; letter-spacing: 0.16em; }
+  .brand__title { font-size: clamp(26px, 7.4vw, 32px); text-shadow: 2px 2px 0 var(--ink); }
+  .brand__issue { display: none; }
+
+  .status { width: auto; min-width: 142px; padding: 7px 9px; }
+  .status__top { gap: 7px; }
+  .status__sigil { width: 29px; height: 29px; font-size: 22px; border-width: 2.5px; }
+  .status__kicker { font-size: 6.5px; letter-spacing: 0.13em; }
+  .status__who strong { font-size: 11px; }
+  .status__live { display: none; }
+  .meter { display: none; }
+
+  .controls { padding: 7px 9px; }
+  .keys kbd { min-width: 22px; height: 21px; font-size: 9px; box-shadow: 1.5px 1.5px 0 var(--ink); }
+  .keys kbd.key--arrow { font-size: 10px; }
+  .keys__or { display: none; }
+
+  .comic-panel { box-shadow: 3px 3px 0 var(--ink); }
+}
+
+@media (max-width: 360px) {
+  .brand { padding: 7px 10px 8px 11px; }
+  .brand__title { font-size: 26px; }
+  .brand__kicker { letter-spacing: 0.1em; }
+
+  .status { min-width: 130px; padding: 6px 7px; }
+  .status__top { gap: 6px; }
+  .status__sigil { width: 26px; height: 26px; font-size: 19px; }
+  .status__kicker { font-size: 6px; }
+  .status__who strong { font-size: 10px; }
+}
+
+@media (max-width: 350px) {
+  /* Tiny phones: keep the title clean, drop the decorative status plate. */
+  .status { display: none; }
+  .brand { padding: 8px 16px 9px 13px; }
+  .brand__title { font-size: 28px; }
+}
+
+@media (max-height: 480px) and (min-width: 681px) {
+  :root { --edge: 12px; }
+  .brand__issue, .meter { display: none; }
+  .brand__title { font-size: 34px; }
+  .status { width: 210px; padding: 7px 10px; }
+  .controls { padding: 6px 10px; }
+  .roster { padding: 5px 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status__live i { animation: none; }
+}

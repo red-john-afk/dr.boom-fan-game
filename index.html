@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#11131a">
+  <meta name="description" content="Doom's Arena — a dark comic-book character showcase built with HTML5 Canvas and vanilla JavaScript.">
+  <title>Doom's Arena // Roster Showcase</title>
+
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23090a0f'/%3E%3Crect x='6' y='6' width='52' height='52' fill='%2300e676' stroke='%23090a0f' stroke-width='6'/%3E%3Ctext x='32' y='47' font-family='Arial Black,Arial,sans-serif' font-size='40' font-weight='900' text-anchor='middle' fill='%23090a0f'%3ED%3C/text%3E%3C/svg%3E">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Bangers&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="stage">
+    <canvas id="game" aria-label="Doom's Arena: Dr. Doom, Spider-Man, Dr. Strange, Thor, Scarlet Witch and Reed Richards stand in a dark comic-book courtyard.">
+      Your browser needs Canvas support to show Doom's Arena.
+    </canvas>
+
+    <div class="hud">
+      <header class="comic-panel brand">
+        <div class="brand__inner">
+          <p class="brand__kicker">LATVERIA <span>//</span> COURTYARD 07</p>
+          <h1 class="brand__title">DOOM<span>'S</span> ARENA</h1>
+          <p class="brand__issue">ISSUE #01 <i></i> ROSTER SHOWCASE</p>
+        </div>
+      </header>
+
+      <aside class="comic-panel status" aria-label="Player status">
+        <div class="status__inner">
+          <div class="status__top">
+            <span class="status__sigil" aria-hidden="true">D</span>
+            <div class="status__who">
+              <span class="status__kicker">PLAYER ONE</span>
+              <strong>DR. DOOM</strong>
+            </div>
+            <span class="status__live"><i></i>LIVE</span>
+          </div>
+          <div class="meter">
+            <span class="meter__label">ARMOR</span>
+            <div class="meter__track"><div class="meter__fill"></div></div>
+            <b>100</b>
+          </div>
+          <div class="meter meter--gold">
+            <span class="meter__label">ARCANE CELL</span>
+            <div class="meter__track"><div class="meter__fill"></div></div>
+            <b>100</b>
+          </div>
+        </div>
+      </aside>
+
+      <section class="comic-panel controls" aria-label="Controls">
+        <div class="controls__inner">
+          <span class="controls__label">MOVE DR. DOOM</span>
+          <div class="keys" aria-label="W A S D or arrow keys">
+            <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>
+            <span class="keys__or">OR</span>
+            <kbd class="key--arrow">&#8593;</kbd><kbd class="key--arrow">&#8592;</kbd><kbd class="key--arrow">&#8595;</kbd><kbd class="key--arrow">&#8594;</kbd>
+          </div>
+        </div>
+      </section>
+
+      <aside class="comic-panel roster" aria-label="Roster count">
+        <div class="roster__inner">
+          <span class="roster__count" aria-hidden="true">06</span>
+          <div class="roster__text">
+            <span class="roster__kicker">ON THE FLOOR</span>
+            <strong>ROSTER SHOWCASE</strong>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <noscript>Doom's Arena needs JavaScript to draw the courtyard and its roster.</noscript>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
