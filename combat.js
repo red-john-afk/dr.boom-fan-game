@@ -46,7 +46,7 @@ export const UPGRADES = [
   { id: 'firerate', name: '+25% FIRE RATE',           tag: 'SPEED',     accent: '#00e676', max: 6, desc: 'Doom fires faster. Stacks with every pick.' },
   { id: 'pierce',   name: 'PIERCING BOLTS',           tag: 'FIRE',      accent: '#ffd600', max: 3, desc: 'Bolts punch through one more hero before stopping.' },
   { id: 'siphon',   name: 'FASTER SIPHON',            tag: 'SIPHON',    accent: '#ffd600', max: 3, desc: 'The Latverian Siphon steals 28% faster.' },
-  { id: 'dashdmg',  name: 'DASH SHOCKWAVE DAMAGE',    tag: 'DASH',      accent: '#00e5ff', max: 3, desc: 'Dashing through heroes burns them and throws them back.' },
+  { id: 'dashdmg',  name: 'DASH SHOCKWAVE',           tag: 'DASH',      accent: '#00e5ff', max: 3, desc: 'Dashing through heroes burns them and throws them back.' },
   { id: 'maxhp',    name: 'MAX HP + FULL HEAL',        tag: 'VITALITY',  accent: '#ff1744', max: 5, desc: 'Gain +25 max HP and heal to full.' },
   { id: 'ultcd',    name: 'SHORTER ULTIMATE COOLDOWN', tag: 'ULTIMATE',  accent: '#ffd600', max: 4, desc: 'Stolen powers recharge 25% faster.' },
 ];
@@ -167,7 +167,7 @@ export class CombatGame {
     P.fireRateMult = 1;
     P.boltsPerShot = 1;
     P.pierce = 0;
-    P.siphonTimeReq = 0.6;
+    P.siphonTimeReq = 0.35;
     P.dashDmg = 0;
     P.ultCdMult = 1;
     P.webBoostT = 0;
@@ -423,8 +423,8 @@ export class CombatGame {
       }
     } else {
       let sp = PLAYER_BASE.speed * this.speedScale;
-      if (P.siphonOn) sp *= 0.75;
-      if (P.slowT > 0) sp *= 0.72;
+      if (P.siphonOn) sp *= 0.80;
+      if (P.slowT > 0) sp *= 0.75;
       if (P.webBoostT > 0) sp *= 1.25;
 
       const tvx = ix * sp;
@@ -679,7 +679,7 @@ export class CombatGame {
     });
     this.vfx.flashScreen(power.color, 0.22, 0.3);
     this.vfx.addShake(11, 0.4);
-    this.vfx.hitStop(45);
+    this.vfx.hitStop(60);
     this.audio.playUltimate(power);
     this.executeUltimate(power);
     return true;
@@ -852,7 +852,7 @@ export class CombatGame {
       case 'twin': P.boltsPerShot = 2; break;
       case 'firerate': P.fireRateMult *= 1.25; break;
       case 'pierce': P.pierce += 1; break;
-      case 'siphon': P.siphonTimeReq = Math.max(0.24, P.siphonTimeReq * 0.72); break;
+      case 'siphon': P.siphonTimeReq = Math.max(0.14, P.siphonTimeReq * 0.72); break;
       case 'dashdmg': P.dashDmg += 28; break;
       case 'maxhp': P.maxHp += 25; P.hp = P.maxHp; break;
       case 'ultcd':
@@ -878,7 +878,9 @@ export class CombatGame {
     const P = this.player;
     if (this.state !== 'playing' || P.invulnT > 0 || P.dashT > 0) return false;
 
-    P.hp = Math.max(0, P.hp - amount);
+    // Siphon Mode grants 40% damage reduction while Doom drains a hero.
+    const dmg = P.siphonOn ? amount * 0.60 : amount;
+    P.hp = Math.max(0, P.hp - dmg);
     P.invulnT = 0.35;
     P.hurtT = 0.3;
 
@@ -929,6 +931,13 @@ export class CombatGame {
     const count = clamp(Math.round(2 + e.xp / 8), 2, 5);
     const value = e.xp / count;
     for (let i = 0; i < count; i++) {
+      // Cap = 60 XP orbs. Overflow merges into the oldest orb instead of spawning.
+      if (this.pickups.length >= 60) {
+        let oldest = this.pickups[0];
+        for (const p of this.pickups) if (p.t > oldest.t) oldest = p;
+        oldest.value += value;
+        continue;
+      }
       const a = rand(0, TAU);
       const sp = rand(60, 170);
       this.pickups.push({
@@ -974,6 +983,11 @@ export class CombatGame {
       }
     }
     this.pickups = this.pickups.filter((p) => !p.dead);
+    // Safety merge if a burst ever pushes the list past the cap.
+    while (this.pickups.length > 60) {
+      const extra = this.pickups.pop();
+      this.pickups[0].value += extra.value;
+    }
   }
 
   collectXp(value) {
@@ -1625,7 +1639,7 @@ export class CombatGame {
     vfx.spawnRing(e.x, e.y, { r0: 10 * s, r1: 88 * s, color: data.color, dur: 0.38, width: 5, flat: true });
     vfx.spawnSmoke(cx, cy, { count: 5, size: 12 });
     this.renderer.addScorch(e.x, e.y, 34 * s + 8, { seed: this.nextId++ });
-    vfx.hitStop(45);
+    vfx.hitStop(25);
     vfx.addShake(opts.shock ? 7 : 5, 0.2, opts.dx || 0, opts.dy || 0);
     this.audio.playKill();
 
@@ -1642,7 +1656,6 @@ export class CombatGame {
       vfx.spawnWord(pick(['OBLITERATED!', 'UNWORTHY!']), {
         x: wx, y: wy - 8, color: pick(['#ffd600', '#ff1744', '#00e676']), size: 64 * scale,
       });
-      vfx.hitStop(18);
       vfx.addShake(4, 0.18);
     } else {
       vfx.spawnWord(pick(['KO!', 'CRUSHED!', 'DOOMED!']), {

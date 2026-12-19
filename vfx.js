@@ -144,11 +144,32 @@ export class Vfx {
 
   /* ------------------------------ spawners ---------------------------- */
 
+  _addParticle(p) {
+    // Hard cap keeps the frame budget locked at 60 FPS.
+    if (this.particles.length >= 180) this.particles.shift();
+    this.particles.push(p);
+  }
+
+  /** Never allow more than 6 comic words: keep arcs and multi-kill words first. */
+  _enforceWordCap() {
+    while (this.words.length > 6) {
+      let drop = -1;
+      let lowest = Infinity;
+      for (let i = 0; i < this.words.length; i++) {
+        const w = this.words[i];
+        const pr = w.arc ? 4 : (w.priority || 1);
+        if (pr < lowest) { lowest = pr; drop = i; }
+      }
+      if (drop < 0) break;
+      this.words.splice(drop, 1);
+    }
+  }
+
   spawnSparks(x, y, { color = '#00e676', count = 8, speed = 300, dir = null, spread = TAU, life = [0.18, 0.42], size = [1.8, 3.4], gravity = 300 } = {}) {
     for (let i = 0; i < count; i++) {
       const a = dir === null ? rand(0, TAU) : dir + rand(-spread / 2, spread / 2);
       const v = rand(speed * 0.35, speed);
-      this.particles.push({
+      this._addParticle({
         kind: 'spark', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
         t: 0, life: rand(life[0], life[1]), size: rand(size[0], size[1]),
         color, rot: a, vr: 0, gravity, drag: 2.4, grow: 0,
@@ -160,7 +181,7 @@ export class Vfx {
     for (let i = 0; i < count; i++) {
       const a = dir === null ? rand(0, TAU) : dir + rand(-spread / 2, spread / 2);
       const v = rand(speed * 0.3, speed);
-      this.particles.push({
+      this._addParticle({
         kind: 'shard', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
         t: 0, life: rand(life[0], life[1]), size: rand(size[0], size[1]),
         color: pick(colors), rot: rand(0, TAU), vr: rand(-9, 9), gravity, drag: 2.0, grow: -2.5,
@@ -172,7 +193,7 @@ export class Vfx {
     for (let i = 0; i < count; i++) {
       const a = rand(0, TAU);
       const v = rand(0, speed);
-      this.particles.push({
+      this._addParticle({
         kind: 'smoke', x: x + rand(-8, 8), y: y + rand(-6, 6),
         vx: Math.cos(a) * v, vy: Math.sin(a) * v - 20,
         t: 0, life: rand(life[0], life[1]), size: rand(size * 0.7, size * 1.3),
@@ -233,29 +254,43 @@ export class Vfx {
   /** Standard comic word. x/y are screen pixels. */
   spawnWord(text, { x, y, color = '#ffd600', size = null, rot = null, life = 1.05 } = {}) {
     const s = this.uiScale;
+    const label = String(text);
+    const priority = (label === 'POWER STOLEN!' || label === 'OBLITERATED!' || label === 'UNWORTHY!') ? 3 : 1;
+    // Slight vertical stagger so rapid kills stay readable.
+    const active = this.words.filter((w) => !w.arc).length;
+    const stagger = (active % 4) * 30 * s;
     const word = {
-      text: String(text),
-      x: clamp(x, 130 * s, this.w - 130 * s),
-      y: clamp(y, 120 * s, this.h - 110 * s),
+      text: label,
+      x: clamp(x + rand(-16, 16) * s, 130 * s, this.w - 130 * s),
+      y: clamp(y - stagger, 120 * s, this.h - 110 * s),
       color,
       size: size || 50 * s,
       rot: rot === null ? rand(-12, 12) * Math.PI / 180 : rot,
-      t: 0, life, arc: false,
+      t: 0, life, arc: false, priority,
     };
     this.words.push(word);
-    if (this.words.length > 16) {
-      const idx = this.words.findIndex((w) => !w.arc);
-      this.words.splice(idx >= 0 ? idx : 0, 1);
-    }
+    this._enforceWordCap();
     return word;
   }
 
   /** Huge arc-shaped screen-centred word, e.g. POWER STOLEN! */
   spawnArcWord(text, color = '#ffd600', life = 1.55) {
-    this.words.push({
-      text: String(text), x: this.w * 0.5, y: this.h * 0.34,
-      color, size: 104 * this.uiScale, rot: 0, t: 0, life, arc: true,
-    });
+    const label = String(text);
+    const existing = this.words.find((w) => w.arc && w.text === label);
+    if (existing) {
+      // Re-trigger the arc instead of stacking a duplicate on top of itself.
+      existing.t = 0;
+      existing.life = life;
+      existing.color = color;
+      return existing;
+    }
+    const word = {
+      text: label, x: this.w * 0.5, y: this.h * 0.34,
+      color, size: 104 * this.uiScale, rot: 0, t: 0, life, arc: true, priority: 4,
+    };
+    this.words.push(word);
+    this._enforceWordCap();
+    return word;
   }
 
   /* ------------------------------ drawing ----------------------------- */

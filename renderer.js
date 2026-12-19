@@ -729,7 +729,8 @@ function drawProjectiles(ctx, game, t) {
       ctx.strokeStyle = rgba(INK, 0.8);
       ctx.lineWidth = 7 * s;
       ctx.stroke();
-      ctx.strokeStyle = p.color || '#f5f7fa';
+      const webCol = p.owner === 'player' ? (p.color || '#00e5ff') : '#ffffff';
+      ctx.strokeStyle = webCol;
       ctx.lineWidth = 3.2 * s;
       ctx.stroke();
       const r = p.radius;
@@ -739,7 +740,7 @@ function drawProjectiles(ctx, game, t) {
       ctx.fill();
       ctx.beginPath();
       ctx.arc(p.x, p.y, r, 0, TAU);
-      ctx.fillStyle = p.color || '#f5f7fa';
+      ctx.fillStyle = webCol;
       ctx.fill();
       ctx.strokeStyle = rgba(INK, 0.85);
       ctx.lineWidth = 2 * s;
@@ -793,6 +794,11 @@ function drawProjectiles(ctx, game, t) {
       ctx.beginPath();
       ctx.arc(p.x, p.y, r, 0, TAU);
       ctx.fillStyle = g;
+      ctx.fill();
+      // Bright white core so even slow homing orbs read clearly over the floor.
+      ctx.beginPath();
+      ctx.arc(p.x - r * 0.08, p.y - r * 0.08, r * 0.36, 0, TAU);
+      ctx.fillStyle = '#ffffff';
       ctx.fill();
       ctx.restore();
     }

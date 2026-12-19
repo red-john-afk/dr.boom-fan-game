@@ -42,7 +42,7 @@ const MOVE_CODES = new Set([
 const DASH_CD_MAX = 1.5;
 
 const pressed = new Set();
-const pointer = { x: 0, y: 0, has: false };
+const pointer = { x: 0, y: 0, has: false, clientX: 0, clientY: 0 };
 let firing = false;
 let game = null;
 let viewW = 0;
@@ -222,8 +222,13 @@ function resize() {
   vfx.setViewport(viewW, viewH);
   if (game) game.resize(viewW, viewH);
 
-  pointer.x = clamp(pointer.x || viewW * 0.68, 0, viewW);
-  pointer.y = clamp(pointer.y || viewH * 0.42, 0, viewH);
+  // Re-project the mouse position from client pixels so aim stays exact after resize.
+  if (pointer.has) {
+    applyPointer();
+  } else {
+    pointer.x = viewW * 0.68;
+    pointer.y = viewH * 0.42;
+  }
 }
 
 function scheduleResize() {
@@ -309,11 +314,17 @@ window.addEventListener('keyup', (event) => {
   pressed.delete(event.code);
 });
 
-function setPointer(event) {
+function applyPointer() {
   const r = canvas.getBoundingClientRect();
-  pointer.x = clamp(event.clientX - r.left, 0, viewW);
-  pointer.y = clamp(event.clientY - r.top, 0, viewH);
+  pointer.x = clamp(pointer.clientX - r.left, 0, viewW);
+  pointer.y = clamp(pointer.clientY - r.top, 0, viewH);
   pointer.has = true;
+}
+
+function setPointer(event) {
+  pointer.clientX = event.clientX;
+  pointer.clientY = event.clientY;
+  applyPointer();
 }
 
 window.addEventListener('pointermove', setPointer, { passive: true });
@@ -324,6 +335,8 @@ canvas.addEventListener('pointerdown', (event) => {
   setPointer(event);
   if (!game) return;
   if (event.button === 0) {
+    // A left click while siphoning cancels the beam and resumes firing at once.
+    if (game.state === 'playing' && game.player.siphonOn) game.toggleSiphon();
     firing = true;
   } else if (event.button === 2) {
     event.preventDefault();
@@ -334,7 +347,7 @@ window.addEventListener('pointerup', (event) => {
   if (event.button === 0) firing = false;
 });
 window.addEventListener('pointercancel', () => { firing = false; });
-canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+window.addEventListener('contextmenu', (event) => event.preventDefault());
 
 window.addEventListener('blur', () => {
   pressed.clear();
@@ -389,7 +402,7 @@ function frame(now) {
   let dt = (now - lastTime) / 1000;
   lastTime = now;
   if (!Number.isFinite(dt) || dt < 0) dt = 0;
-  dt = Math.min(dt, 1 / 30);
+  dt = Math.min(dt, 0.05);
   elapsed += dt;
 
   // VFX and hit-stop timers keep ticking even while simulation is frozen.
