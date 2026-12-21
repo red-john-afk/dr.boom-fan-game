@@ -12,6 +12,9 @@ const INK = '#090a0f';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
+// Mirrors PLAYER_BASE.dashCooldown in combat.js for the in-world reticle tick.
+const DASH_TICK_MAX = 1.5;
+
 const smoothstep = (a, b, x) => {
   const t = clamp((x - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);
@@ -1188,6 +1191,26 @@ function drawEnemyOverlays(ctx, game, t) {
   }
 }
 
+/** Subtle pulsing crimson edge when Doom drops below 35% HP. */
+function drawLowHpPulse(ctx, w, h, P, t) {
+  if (!P || P.maxHp <= 0 || P.hp <= 0) return;
+  const ratio = P.hp / P.maxHp;
+  if (ratio >= 0.35) return;
+  const severity = clamp((0.35 - ratio) / 0.35, 0, 1);
+  const pulse = 0.5 + 0.5 * Math.sin(t * (4.5 + severity * 3.5));
+  const alpha = (0.14 + severity * 0.24) * (0.55 + 0.45 * pulse);
+  const cx = w * 0.5;
+  const cy = h * 0.5;
+  const g = ctx.createRadialGradient(cx, cy, Math.min(w, h) * 0.36, cx, cy, Math.hypot(w, h) * 0.56);
+  g.addColorStop(0, 'rgba(255, 23, 68, 0)');
+  g.addColorStop(0.6, `rgba(255, 23, 68, ${(alpha * 0.32).toFixed(3)})`);
+  g.addColorStop(1, `rgba(255, 23, 68, ${alpha.toFixed(3)})`);
+  ctx.save();
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
+}
+
 function drawReticle(ctx, aim, game, t) {
   if (!aim) return;
   const P = game.player;
@@ -1231,6 +1254,55 @@ function drawReticle(ctx, aim, game, t) {
   ctx.lineTo(-2.5, 0);
   ctx.closePath();
   ctx.fill();
+  ctx.restore();
+
+  // Diegetic micro-arcs: dash recharge tick below the reticle + gold siphon
+  // charge arc while a power is actively being stolen.
+  ctx.save();
+  ctx.lineCap = 'round';
+
+  if (P.dashCd > 0) {
+    const ready = 1 - clamp(P.dashCd / DASH_TICK_MAX, 0, 1);
+    const dr = r + 9;
+    const a0 = Math.PI * 0.2;
+    const a1 = Math.PI * 0.8;
+    ctx.beginPath();
+    ctx.arc(aim.x, aim.y, dr, a0, a1);
+    ctx.strokeStyle = rgba(INK, 0.72);
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    if (ready > 0.02) {
+      ctx.beginPath();
+      ctx.arc(aim.x, aim.y, dr, a0, a0 + (a1 - a0) * ready);
+      ctx.strokeStyle = ready >= 0.999 ? '#b9f6ca' : '#00e676';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+    }
+  }
+
+  if (P.siphonOn && game.siphonTargetId !== null) {
+    const k = clamp(game.siphonCharge / Math.max(0.001, P.siphonTimeReq), 0, 1);
+    const sr = r + 15;
+    const start = -Math.PI * 0.5;
+    ctx.beginPath();
+    ctx.arc(aim.x, aim.y, sr, start, start + TAU * 0.999);
+    ctx.strokeStyle = rgba(INK, 0.55);
+    ctx.lineWidth = 6;
+    ctx.stroke();
+    if (k > 0.015) {
+      const end = start + TAU * k;
+      ctx.beginPath();
+      ctx.arc(aim.x, aim.y, sr, start, end);
+      ctx.strokeStyle = '#ffd600';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(aim.x + Math.cos(end) * sr, aim.y + Math.sin(end) * sr, 3.4, 0, TAU);
+      ctx.fillStyle = '#fff7c2';
+      ctx.fill();
+    }
+  }
+
   ctx.restore();
 }
 
@@ -1459,6 +1531,11 @@ export class ArenaRenderer {
 
     // Subtle corner vignette above the action.
     ctx.drawImage(this.vignette, 0, 0, w, h);
+
+    // Diegetic low-HP edge pulse.
+    if (game && game.state === 'playing' && player && player.id === 'doom') {
+      drawLowHpPulse(ctx, w, h, player, time);
+    }
 
     // Names and HP / STEAL overlays sit above the vignette.
     for (const c of sorted) drawCharacterLabel(ctx, c, time);

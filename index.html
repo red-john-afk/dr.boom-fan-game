@@ -22,103 +22,74 @@
     </canvas>
 
     <div class="hud">
-      <div class="hud-left">
-        <header class="comic-panel brand">
-          <div class="brand__inner">
-            <p class="brand__kicker">LATVERIA <span>//</span> COURTYARD 07</p>
-            <h1 class="brand__title">DOOM<span>'S</span> ARENA</h1>
-          </div>
-        </header>
-
-        <aside class="comic-panel vitals" aria-label="Player status">
-          <div class="vitals__inner">
-            <div class="vitals__top">
-              <span class="status__sigil" aria-hidden="true">D</span>
-              <div class="status__who">
-                <span class="status__kicker">PLAYER ONE</span>
-                <strong>DR. DOOM</strong>
-              </div>
-              <span class="vitals__wave">WAVE <b id="waveNum">01</b></span>
-            </div>
-
-            <div class="bar-row">
-              <span class="bar-row__label">HP</span>
-              <div class="bar bar--hp" role="progressbar" aria-label="Health"><i id="hpFill"></i></div>
-              <b class="bar-row__value" id="hpText">100/100</b>
-            </div>
-            <div class="bar-row">
-              <span class="bar-row__label">LV <b id="lvlText">1</b></span>
-              <div class="bar bar--xp" role="progressbar" aria-label="Experience"><i id="xpFill"></i></div>
-              <b class="bar-row__value" id="xpText">0/36</b>
-            </div>
-
-            <div class="vitals__bottom">
-              <span id="hostileText">HOSTILES 03</span>
-              <span id="siphonHint">[C] SIPHON READY</span>
-            </div>
-          </div>
-        </aside>
+      <div class="corner-chip corner-chip--left" aria-label="Wave and hostiles">
+        <div class="chip__in">
+          <span class="chip__wave">WAVE <b id="waveNum">01</b></span>
+          <span class="chip__foes" id="hostileText">3 FOES</span>
+        </div>
       </div>
 
-      <aside class="comic-panel scorebox" aria-label="Score and kills">
-        <div class="scorebox__inner">
-          <div class="scorebox__col">
-            <span>SCORE</span>
-            <b id="scoreText">000000</b>
-          </div>
-          <div class="scorebox__col scorebox__col--kills">
-            <span>KILLS</span>
-            <b id="killsText">0</b>
-          </div>
+      <div class="corner-chip corner-chip--right" aria-label="Score and sound">
+        <div class="chip__in">
+          <span class="chip__stat"><span class="chip__k">SCORE</span><b id="scoreText">000000</b></span>
+          <span class="chip__stat"><span class="chip__k">KILLS</span><b id="killsText">0</b></span>
+          <button id="muteBtn" class="mute-btn" type="button" aria-pressed="false" aria-label="Sound on. Toggle sound (M)">
+            <span class="mute-btn__icon" id="muteIcon" aria-hidden="true">&#9835;</span>
+            <kbd>M</kbd>
+          </button>
         </div>
-      </aside>
-
-      <button id="muteBtn" class="mute-btn" type="button" aria-pressed="false" aria-label="Toggle sound (M)">
-        <span class="mute-btn__icon" id="muteIcon" aria-hidden="true">&#9835;</span>
-        <span id="muteLabel">SOUND ON</span>
-        <kbd>M</kbd>
-      </button>
-
-      <section class="hud-abilities" aria-label="Abilities">
-        <div class="comic-panel slot slot--dash" id="slotDash">
-          <div class="slot__inner">
-            <div class="slot__head">
-              <kbd>SPACE</kbd>
-              <span class="slot__state" id="dashState">READY</span>
-            </div>
-            <strong class="slot__name">DASH</strong>
-            <div class="slot__bar"><i id="dashFill"></i></div>
-          </div>
-        </div>
-
-        <div class="comic-panel slot slot--siphon" id="slotSiphon">
-          <div class="slot__inner">
-            <div class="slot__head">
-              <kbd>C</kbd>
-              <span class="slot__state" id="siphonState">OFF</span>
-            </div>
-            <strong class="slot__name">SIPHON</strong>
-            <div class="slot__bar"><i id="siphonFill"></i></div>
-          </div>
-        </div>
-
-        <div class="comic-panel slot slot--ult" id="slotUlt">
-          <div class="slot__inner">
-            <div class="slot__head">
-              <kbd>Q / RMB</kbd>
-              <span class="slot__state" id="ultState">EMPTY</span>
-            </div>
-            <strong class="slot__name" id="ultName">ULTIMATE</strong>
-            <span class="slot__sub" id="ultPower">STEAL A POWER</span>
-            <div class="slot__bar"><i id="ultFill"></i></div>
-          </div>
-        </div>
-      </section>
+      </div>
 
       <div id="waveBanner" class="wave-banner" aria-live="polite">
         <span id="waveBannerTitle"></span>
         <small id="waveBannerSub"></small>
       </div>
+
+      <section class="action-dock" aria-label="Vitals and abilities">
+        <div class="comic-panel dock__vitals" aria-label="Player status">
+          <div class="dock__vitals-in">
+            <div class="hp-row">
+              <div class="bar bar--hp" role="progressbar" aria-label="Health">
+                <i id="hpTrail" class="bar__trail" aria-hidden="true"></i>
+                <i id="hpFill"></i>
+              </div>
+              <b class="hp-text" id="hpText">100/100</b>
+            </div>
+            <div class="xp-row">
+              <div class="bar bar--xp" role="progressbar" aria-label="Experience"><i id="xpFill"></i></div>
+              <span class="xp-lv">LV <b id="lvlText">1</b></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="dock__tiles" role="group" aria-label="Abilities">
+          <div class="comic-panel tile tile--dash" id="slotDash">
+            <span class="tile__sweep" aria-hidden="true"></span>
+            <div class="tile__in">
+              <div class="tile__top"><kbd>SPACE</kbd><span class="tile__state" id="dashState">READY</span></div>
+              <strong class="tile__name">DASH</strong>
+              <div class="tile__bar"><i id="dashFill"></i></div>
+            </div>
+          </div>
+
+          <div class="comic-panel tile tile--siphon" id="slotSiphon">
+            <div class="tile__in">
+              <div class="tile__top"><kbd>C</kbd><span class="tile__state" id="siphonState">OFF</span></div>
+              <strong class="tile__name">SIPHON</strong>
+              <div class="tile__bar"><i id="siphonFill"></i></div>
+            </div>
+          </div>
+
+          <div class="comic-panel tile tile--ult" id="slotUlt">
+            <span class="tile__sweep" aria-hidden="true"></span>
+            <div class="tile__in">
+              <div class="tile__top"><kbd>Q/RMB</kbd><span class="tile__state" id="ultState">EMPTY</span></div>
+              <strong class="tile__name" id="ultName">ULTIMATE</strong>
+              <div class="tile__bar"><i id="ultFill"></i></div>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
 
     <div id="levelUp" class="overlay" hidden>

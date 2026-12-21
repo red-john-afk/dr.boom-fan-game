@@ -17,16 +17,15 @@ const audio = new Sfx();
 /* ------------------------------ DOM refs ------------------------------- */
 
 const el = {
-  hpFill: $('hpFill'), hpText: $('hpText'),
-  xpFill: $('xpFill'), xpText: $('xpText'),
-  lvlText: $('lvlText'), waveNum: $('waveNum'),
-  hostileText: $('hostileText'), siphonHint: $('siphonHint'),
+  hpTrail: $('hpTrail'), hpFill: $('hpFill'), hpText: $('hpText'),
+  xpFill: $('xpFill'), lvlText: $('lvlText'), waveNum: $('waveNum'),
+  hostileText: $('hostileText'),
   scoreText: $('scoreText'), killsText: $('killsText'),
   slotDash: $('slotDash'), dashFill: $('dashFill'), dashState: $('dashState'),
   slotSiphon: $('slotSiphon'), siphonFill: $('siphonFill'), siphonState: $('siphonState'),
   slotUlt: $('slotUlt'), ultFill: $('ultFill'), ultState: $('ultState'),
-  ultName: $('ultName'), ultPower: $('ultPower'),
-  muteBtn: $('muteBtn'), muteLabel: $('muteLabel'), muteIcon: $('muteIcon'),
+  ultName: $('ultName'),
+  muteBtn: $('muteBtn'), muteIcon: $('muteIcon'),
   waveBanner: $('waveBanner'), waveBannerTitle: $('waveBannerTitle'), waveBannerSub: $('waveBannerSub'),
   levelUp: $('levelUp'), levelUpNum: $('levelUpNum'), levelUpPending: $('levelUpPending'), upgradeCards: $('upgradeCards'),
   gameOver: $('gameOver'), goWave: $('goWave'), goKills: $('goKills'), goSteals: $('goSteals'), goScore: $('goScore'),
@@ -51,6 +50,7 @@ let lastTime = 0;
 let elapsed = 0;
 let bannerTimer = 0;
 let resizeQueued = 0;
+let hpTrailPct = 100;
 
 const pad2 = (n) => String(n).padStart(2, '0');
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -73,65 +73,71 @@ function setWidth(node, pct) {
   }
 }
 
-function updateHud() {
+function updateHud(dt = 0) {
   if (!game) return;
   const P = game.player;
 
   const hpPct = P.maxHp > 0 ? (P.hp / P.maxHp) * 100 : 0;
   setWidth(el.hpFill, hpPct);
   el.hpFill.classList.toggle('is-low', hpPct <= 35);
+  // White/red ghost bar lags behind damage, then catches up smoothly.
+  if (hpPct >= hpTrailPct) hpTrailPct = hpPct;
+  else hpTrailPct = Math.max(hpPct, hpTrailPct - Math.max(dt, 0) * 42);
+  setWidth(el.hpTrail, hpTrailPct);
   setText(el.hpText, `${Math.ceil(P.hp)}/${P.maxHp}`);
 
   const xpPct = P.xpNext > 0 ? (P.xp / P.xpNext) * 100 : 0;
   setWidth(el.xpFill, xpPct);
   setText(el.lvlText, String(P.level));
-  setText(el.xpText, `${Math.floor(P.xp)}/${P.xpNext}`);
   setText(el.waveNum, pad2(game.wave));
 
   const remaining = game.hostilesRemaining();
-  const waveText = game.waveState === 'intermission'
-    ? `NEXT WAVE IN ${Math.max(1, Math.ceil(game.waveClearT))}`
-    : `HOSTILES ${pad2(remaining)}`;
+  const intermission = game.waveState === 'intermission';
+  const waveText = intermission
+    ? `NEXT ${Math.max(1, Math.ceil(game.waveClearT))}s`
+    : `${remaining} ${remaining === 1 ? 'FOE' : 'FOES'}`;
   setText(el.hostileText, waveText);
-  setText(el.siphonHint, P.siphonOn ? '[C] SIPHON ACTIVE' : '[C] SIPHON READY');
-  el.siphonHint.classList.toggle('is-hot', P.siphonOn);
+  el.hostileText.classList.toggle('is-countdown', intermission);
 
   setText(el.scoreText, String(game.score).padStart(6, '0'));
   setText(el.killsText, String(game.kills));
 
-  // Dash slot.
+  // Dash tile: vertical cooldown sweep + bottom tick.
   const dashReady = P.dashCd <= 0 && P.dashT <= 0;
   setText(el.dashState, dashReady ? 'READY' : `${P.dashCd.toFixed(1)}s`);
   setWidth(el.dashFill, dashReady ? 100 : (1 - P.dashCd / DASH_CD_MAX) * 100);
+  el.slotDash.style.setProperty('--cd', String(dashReady ? 0 : clamp(P.dashCd / DASH_CD_MAX, 0, 1)));
   el.slotDash.classList.toggle('is-ready', dashReady);
   el.slotDash.classList.toggle('is-empty', !dashReady);
 
-  // Siphon slot.
+  // Siphon tile.
   const siphoning = P.siphonOn;
   const locked = siphoning && game.siphonTargetId !== null;
   let siphonPct = 0;
   if (siphoning) siphonPct = locked ? (game.siphonCharge / P.siphonTimeReq) * 100 : 100;
-  setText(el.siphonState, siphoning ? (locked ? 'LOCKED' : 'SEEKING') : 'OFF');
+  setText(el.siphonState, siphoning ? (locked ? 'LOCKED' : 'SEEK') : 'OFF');
   setWidth(el.siphonFill, siphonPct);
   el.slotSiphon.classList.toggle('is-active', siphoning);
   el.slotSiphon.classList.toggle('is-searching', siphoning && !locked);
   el.slotSiphon.classList.toggle('is-empty', !siphoning);
 
-  // Ultimate slot.
+  // Ultimate tile: short power name + vertical cooldown sweep.
   const ult = game.ultimate;
   const ultReady = !!ult && game.ultCd <= 0;
   if (ult) {
-    setText(el.ultName, ult.name);
-    setText(el.ultPower, `STOLEN: ${ult.heroId.toUpperCase()}`);
+    // Short first-word name keeps the compact tile readable; full name on hover.
+    setText(el.ultName, String(ult.name).split(' ')[0]);
+    if (el.slotUlt.title !== ult.name) el.slotUlt.title = ult.name;
     setText(el.ultState, ultReady ? 'READY' : `${game.ultCd.toFixed(1)}s`);
     setWidth(el.ultFill, ultReady ? 100 : (1 - game.ultCd / Math.max(0.001, game.ultCdMax)) * 100);
   } else {
     setText(el.ultName, 'ULTIMATE');
-    setText(el.ultPower, 'STEAL A POWER');
+    if (el.slotUlt.title) el.slotUlt.title = '';
     setText(el.ultState, 'EMPTY');
     setWidth(el.ultFill, 0);
   }
   el.slotUlt.style.setProperty('--ult-color', ult ? ult.color : '#ffd600');
+  el.slotUlt.style.setProperty('--cd', String(ult && !ultReady ? clamp(game.ultCd / Math.max(0.001, game.ultCdMax), 0, 1) : 0));
   el.slotUlt.classList.toggle('is-ready', ultReady);
   el.slotUlt.classList.toggle('is-empty', !ultReady);
 }
@@ -146,7 +152,7 @@ function showBanner(title, sub, cleared) {
   void el.waveBanner.offsetWidth; // restart the pop animation
   el.waveBanner.classList.add('show');
   clearTimeout(bannerTimer);
-  bannerTimer = window.setTimeout(() => el.waveBanner.classList.remove('show'), 2400);
+  bannerTimer = window.setTimeout(() => el.waveBanner.classList.remove('show'), 2200);
 }
 
 function renderUpgradeCards(offers, level, pending) {
@@ -206,8 +212,8 @@ function showGameOver(stats) {
 function toggleMute() {
   const muted = audio.toggleMute();
   el.muteBtn.setAttribute('aria-pressed', String(muted));
+  el.muteBtn.setAttribute('aria-label', muted ? 'Sound off. Toggle sound (M)' : 'Sound on. Toggle sound (M)');
   el.muteBtn.classList.toggle('is-muted', muted);
-  el.muteLabel.textContent = muted ? 'SOUND OFF' : 'SOUND ON';
   el.muteIcon.innerHTML = muted ? '&#9834;&#10005;' : '&#9835;';
 }
 
@@ -246,6 +252,9 @@ function restart() {
   firing = false;
   el.levelUp.hidden = true;
   el.gameOver.hidden = true;
+  clearTimeout(bannerTimer);
+  el.waveBanner.classList.remove('show');
+  hpTrailPct = 100;
   vfx.clear();
   renderer.resetDecals();
   audio.setSiphonHum(false, 0);
@@ -427,7 +436,7 @@ function frame(now) {
     if (game.state !== 'playing') audio.setSiphonHum(false, 0);
 
     renderer.render({ time: elapsed, dt, game, vfx, aim });
-    updateHud();
+    updateHud(dt);
   }
 
   requestAnimationFrame(frame);
