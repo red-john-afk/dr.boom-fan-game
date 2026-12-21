@@ -5,6 +5,8 @@
    ========================================================================== */
 
 import { createHero, updateDoomCape, resetDoomCape } from './characters.js';
+import { createAllies, updateAllies } from './allies.js';
+import { CAMPAIGN_NODES, DEFAULT_LOADOUT, NS_RULES } from './campaign.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -42,14 +44,17 @@ export const STOLEN_POWERS = {
 };
 
 export const UPGRADES = [
-  { id: 'twin',     name: 'TWIN GAUNTLETS',           tag: 'FIRE',      accent: '#00e676', max: 1, desc: 'Fire both gauntlets at once. One extra emerald bolt per shot.' },
-  { id: 'firerate', name: '+25% FIRE RATE',           tag: 'SPEED',     accent: '#00e676', max: 6, desc: 'Doom fires faster. Stacks with every pick.' },
-  { id: 'pierce',   name: 'PIERCING BOLTS',           tag: 'FIRE',      accent: '#ffd600', max: 3, desc: 'Bolts punch through one more hero before stopping.' },
-  { id: 'siphon',   name: 'FASTER SIPHON',            tag: 'SIPHON',    accent: '#ffd600', max: 3, desc: 'The Latverian Siphon steals 28% faster.' },
-  { id: 'dashdmg',  name: 'DASH SHOCKWAVE',           tag: 'DASH',      accent: '#00e5ff', max: 3, desc: 'Dashing through heroes burns them and throws them back.' },
-  { id: 'maxhp',    name: 'MAX HP + FULL HEAL',        tag: 'VITALITY',  accent: '#ff1744', max: 5, desc: 'Gain +25 max HP and heal to full.' },
-  { id: 'ultcd',    name: 'SHORTER ULTIMATE COOLDOWN', tag: 'ULTIMATE',  accent: '#ffd600', max: 4, desc: 'Stolen powers recharge 25% faster.' },
+  { id: 'twin',       name: 'TWIN GAUNTLETS',           tag: 'FIRE',      accent: '#00e676', max: 1, desc: 'Fire both gauntlets at once. One extra emerald bolt per shot.' },
+  { id: 'firerate',   name: '+15% FIRE RATE',           tag: 'SPEED',     accent: '#00e676', max: 6, desc: 'Doom fires 15% faster. Stacks with every pick.' },
+  { id: 'pierce',     name: 'PIERCING BOLTS',           tag: 'FIRE',      accent: '#ffd600', max: 3, desc: 'Bolts punch through one more hero before stopping.' },
+  { id: 'siphon',     name: 'FASTER SIPHON',            tag: 'SIPHON',    accent: '#ffd600', max: 3, desc: 'The Latverian Siphon steals 28% faster.' },
+  { id: 'dashdmg',    name: 'DASH SHOCKWAVE',           tag: 'DASH',      accent: '#00e5ff', max: 3, desc: 'Dashing through heroes burns them and throws them back.' },
+  { id: 'maxhp',      name: '+10% MAX HP & HEAL',       tag: 'VITALITY',  accent: '#ff1744', max: 5, desc: 'Gain +10% max HP and heal to full.' },
+  { id: 'ultcd',      name: 'SHORTER ULTIMATE COOLDOWN', tag: 'ULTIMATE',  accent: '#ffd600', max: 4, desc: 'Stolen powers recharge 25% faster.' },
+  { id: 'overcharge', name: 'COMPANION OVERCHARGE',     tag: 'ALLY',      accent: '#b388ff', max: 3, requiresAllies: true, desc: 'Deployed allies fire 30% faster and hit 25% harder.' },
 ];
+
+const FALLBACK_UPGRADE = { id: 'heal', name: 'SOVEREIGN SURGE', tag: 'VITALITY', accent: '#00e676', max: 99, desc: 'Heal 35 HP at once.' };
 
 const BODY = {
   doom: { offset: 112, rx: 34, ry: 102 },
@@ -84,9 +89,40 @@ export class CombatGame {
     this.speedScale = 1;
     this.bounds = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
 
+    this.stage = CAMPAIGN_NODES[0];
+    this.loadout = DEFAULT_LOADOUT;
+    this.allies = [];
+    this.tiles = [];
+    this.bountyState = null;
+
     // Compute real play bounds before the first spawn so Doom starts centered.
     this.resize(this.w, this.h);
     this.reset();
+  }
+
+  /** Switch to a campaign node with its permanent loadout, then restart the run. */
+  loadStage(stage, loadout) {
+    this.stage = stage || CAMPAIGN_NODES[0];
+    this.loadout = loadout || DEFAULT_LOADOUT;
+    this.reset();
+  }
+
+  /** Completely halt the simulation and clear every transient object. */
+  stop() {
+    this.state = 'idle';
+    this.enemies = [];
+    this.projectiles = [];
+    this.telegraphs = [];
+    this.pickups = [];
+    this.muzzles = [];
+    this.ultStrikes = [];
+    this.zones = [];
+    this.detonations = [];
+    this.allies = [];
+    this.tiles = [];
+    this.siphonTargetId = null;
+    this.siphonCharge = 0;
+    this.audio.setSiphonHum(false, 0);
   }
 
   /* ------------------------------ lifecycle --------------------------- */
@@ -112,11 +148,14 @@ export class CombatGame {
       resetDoomCape(this.player);
     }
     for (const e of this.enemies || []) e.s = this.scale;
+    if (this.tiles) this.buildTiles();
   }
 
   reset() {
     const s = this.scale;
+    const L = this.loadout || DEFAULT_LOADOUT;
     this.time = 0;
+    this.runTime = 0;
     this.state = 'playing';
     this.nextId = 1;
     this.enemies = [];
@@ -125,9 +164,13 @@ export class CombatGame {
     this.pickups = [];
     this.muzzles = [];
     this.ultStrikes = [];
+    this.zones = [];
+    this.detonations = [];
     this.killTimes = [];
     this.currentOffers = [];
     this.pendingLevelUps = 0;
+    this.upgradeCounts = {};
+    this.synergyLinkT = 0;
 
     this.wave = 1;
     this.waveState = 'idle';
@@ -140,6 +183,7 @@ export class CombatGame {
     this.score = 0;
     this.kills = 0;
     this.steals = 0;
+    this.nsEarned = 0;
 
     this.ultimate = null;
     this.ultCd = 0;
@@ -148,8 +192,10 @@ export class CombatGame {
     this.siphonCharge = 0;
     this.siphonFxT = 0;
     this.dmgMult = 1;
+    this.heroDmg = L.damageMult || 1;
+    this.playerOnTile = null;
 
-    this.upgrades = { twin: 0, firerate: 0, pierce: 0, siphon: 0, dashdmg: 0, maxhp: 0, ultcd: 0 };
+    this.upgrades = { twin: 0, firerate: 0, pierce: 0, siphon: 0, dashdmg: 0, maxhp: 0, ultcd: 0, overcharge: 0 };
     this.moveX = 0;
     this.moveY = 0;
 
@@ -157,7 +203,7 @@ export class CombatGame {
     const startY = clamp(this.h * 0.6, this.bounds.minY, this.bounds.maxY);
     const P = createHero('doom', startX, startY, s, 0.2);
     P.facing = 1;
-    P.maxHp = PLAYER_BASE.hp;
+    P.maxHp = L.maxHp;
     P.hp = P.maxHp;
     P.vx = 0;
     P.vy = 0;
@@ -165,9 +211,15 @@ export class CombatGame {
     P.recoilVy = 0;
     P.fireCd = 0;
     P.fireRateMult = 1;
-    P.boltsPerShot = 1;
+    P.boltsPerShot = L.twinSpread ? 2 : 1;
+    P.twinSpread = !!L.twinSpread;
+    P.boltTier = L.boltTier || 0;
     P.pierce = 0;
-    P.siphonTimeReq = 0.35;
+    P.siphonTimeReq = 0.35 / (L.siphonSpeedMult || 1);
+    P.siphonRangeMult = L.siphonRangeMult || 1;
+    P.siphonHeal = 20 + (L.siphonHealBonus || 0);
+    P.moveMult = L.moveMult || 1;
+    P.dashCdMax = PLAYER_BASE.dashCooldown * (L.dashCdMult || 1);
     P.dashDmg = 0;
     P.ultCdMult = 1;
     P.webBoostT = 0;
@@ -192,12 +244,92 @@ export class CombatGame {
     this.player = P;
     resetDoomCape(P);
 
+    this.buildTiles();
+    this.allies = createAllies(L, s, P);
+    this.resetBounty();
     this.startWave(1);
+  }
+
+  /* ------------------------------ campaign helpers -------------------- */
+
+  buildTiles() {
+    const list = (this.stage && this.stage.tiles) || [];
+    const b = this.bounds;
+    const s = this.scale;
+    this.tiles = list.map((t, i) => ({
+      id: i + 1,
+      type: t.type,
+      x: b.minX + (b.maxX - b.minX) * t.fx,
+      y: b.minY + (b.maxY - b.minY) * t.fy,
+      r: 72 * s,
+    }));
+  }
+
+  tileAt(x, y) {
+    for (const t of this.tiles) {
+      const dx = x - t.x;
+      const dy = (y - t.y) / 0.72;
+      if (dx * dx + dy * dy <= t.r * t.r) return t;
+    }
+    return null;
+  }
+
+  resetBounty() {
+    const b = this.stage && this.stage.bounty;
+    this.bountyState = b ? {
+      id: b.kind, kind: b.kind, label: b.label, ns: b.ns || 0,
+      target: b.target || 1, threshold: b.threshold || 0,
+      value: 0, hpPct: 0, done: false,
+    } : null;
+  }
+
+  awardNs(n) {
+    if (n > 0) this.nsEarned += n;
+  }
+
+  bumpBounty(kind, amount = 1) {
+    const b = this.bountyState;
+    if (!b || b.done || b.kind !== kind) return;
+    b.value += amount;
+    if (b.value >= b.target) this.completeBounty();
+  }
+
+  completeBounty() {
+    const b = this.bountyState;
+    if (!b || b.done) return;
+    b.done = true;
+    const P = this.player;
+    const s = this.scale;
+    this.vfx.spawnWord('BOUNTY DONE!', {
+      x: P.x + P.facing * 40 * s,
+      y: Math.max(160, P.y - 215 * s),
+      color: '#00e676',
+      size: 42 * this.vfx.uiScale,
+    });
+    this.vfx.spawnRing(P.x, P.y, { r0: 12 * s, r1: 110 * s, color: '#00e676', dur: 0.4, width: 5, flat: true });
+    this.audio.playPickup();
   }
 
   /* ------------------------------ waves ------------------------------- */
 
+  stageWaves() {
+    const st = this.stage;
+    return st && Array.isArray(st.waves) && st.waves.length ? st.waves : null;
+  }
+
   buildWave(n) {
+    const waves = this.stageWaves();
+    if (waves) {
+      const idx = clamp(n - 1, 0, waves.length - 1);
+      const w = waves[idx];
+      return {
+        queue: Array.isArray(w.queue) ? w.queue.slice() : [],
+        label: w.label,
+        interval: w.interval || Math.max(0.42, 0.8 - idx * 0.06),
+        boss: !!w.boss,
+      };
+    }
+    // Legacy endless fallback when no stage data is present.
     let queue;
     let label;
     if (n === 1) {
@@ -233,13 +365,20 @@ export class CombatGame {
 
   startWave(n) {
     const comp = this.buildWave(n);
+    const stageId = (this.stage && this.stage.id) || 1;
     this.wave = n;
     this.waveQueue = comp.queue;
     this.waveLabel = comp.label;
     this.waveInterval = comp.interval;
     this.waveSpawnT = n === 1 ? 0.85 : 0.55;
     this.waveState = 'active';
-    this.dmgMult = 1 + Math.min(0.35, 0.03 * (n - 1));
+    // Stage scaling raises enemy HP, while per-wave scale also feeds Doom's damage.
+    this.dmgMult = (1 + Math.min(0.35, 0.03 * (n - 1))) * (1 + 0.04 * (stageId - 1));
+    const baseDmg = (this.loadout && this.loadout.damageMult) || 1;
+    this.heroDmg = this.dmgMult * baseDmg;
+    if (comp.boss && this.stage && this.stage.boss) {
+      this.spawnEnemy(this.stage.boss.type, { boss: this.stage.boss });
+    }
     if (this.callbacks.onWave) this.callbacks.onWave(`WAVE ${pad2(n)}`, comp.label, { cleared: false });
     this.audio.playWave();
   }
@@ -251,7 +390,11 @@ export class CombatGame {
   updateWaves(dt) {
     if (this.waveState === 'intermission') {
       this.waveClearT -= dt;
-      if (this.waveClearT <= 0) this.startWave(this.wave + 1);
+      if (this.waveClearT <= 0) {
+        const waves = this.stageWaves();
+        if (waves && this.wave >= waves.length) { this.victory(); return; }
+        this.startWave(this.wave + 1);
+      }
       return;
     }
     if (this.waveState !== 'active') return;
@@ -266,8 +409,11 @@ export class CombatGame {
 
     if (!this.waveQueue.length && this.enemies.length === 0) {
       this.score += 200 * this.wave;
+      this.awardNs(NS_RULES.waveClear);
+      const waves = this.stageWaves();
+      if (waves && this.wave >= waves.length) { this.victory(); return; }
       this.waveState = 'intermission';
-      this.waveClearT = 2.0;
+      this.waveClearT = 1.8;
       if (this.callbacks.onWave) this.callbacks.onWave(`WAVE ${pad2(this.wave)} CLEARED`, 'CATCH YOUR BREATH', { cleared: true });
       this.audio.playWave();
     }
@@ -299,12 +445,14 @@ export class CombatGame {
     return best;
   }
 
-  spawnEnemy(type) {
+  spawnEnemy(type, opts = {}) {
     const data = HERO_DATA[type];
-    const pos = this.pickSpawnPoint();
+    const pos = opts.pos || this.pickSpawnPoint();
     const s = this.scale;
     const wave = this.wave;
-    const hpMult = 1 + 0.09 * Math.max(0, wave - 1);
+    const stageId = (this.stage && this.stage.id) || 1;
+    const boss = opts.boss || null;
+    const hpMult = (1 + 0.09 * Math.max(0, wave - 1)) * (1 + 0.10 * (stageId - 1)) * (boss ? (2.8 + 0.16 * (stageId - 1)) : 1);
     const e = createHero(type, pos.x, pos.y, s, rand(0, TAU));
     e.id = this.nextId++;
     e.type = type;
@@ -335,8 +483,45 @@ export class CombatGame {
     e.guardRegenT = 0;
     e.xp = data.xp;
     e.score = data.score;
+    e.slowT = 0;
+    e.markT = 0;
+    e.isBoss = false;
+    e.phase2 = false;
+    e.isDecoy = false;
+    e.decoyOf = 0;
+    e.bossReal = false;
+    e.leapCd = 0;
+    e.slamCd = 0;
+    e.pulseCd = 0;
+    e.slamCast = 0;
+    e.hammerCd = rand(2.2, 3.4);
+    e.zoneCd = rand(3.6, 5.2);
+    if (boss) {
+      e.isBoss = true;
+      e.bossType = type;
+      e.name = boss.name;
+      e.s = s * 1.24;
+      e.bossReal = type === 'strange';
+      e.leapCd = 2.2;
+      e.slamCd = 2.8;
+      e.pulseCd = 3.6;
+      e.guardCharges = 4;
+      e.xp = data.xp * 3;
+      e.score = data.score * 6;
+      e.fireT = 1.0;
+    }
+    if (opts.decoyOf) {
+      e.decoyOf = opts.decoyOf;
+      e.isDecoy = true;
+      e.name = 'MIRROR IMAGE';
+      e.maxHp = Math.max(20, Math.round(opts.decoyHp || 24));
+      e.hp = e.maxHp;
+      e.xp = 6;
+      e.score = 40;
+      e.fireT = rand(1.2, 2.0);
+    }
     this.enemies.push(e);
-    this.vfx.spawnEntry(pos.x, pos.y, s, data.color);
+    this.vfx.spawnEntry(pos.x, pos.y, e.s, data.color);
   }
 
   /* --------------------------------------------------------------------
@@ -346,12 +531,16 @@ export class CombatGame {
   update(dt, input) {
     if (this.state !== 'playing') return;
     this.time += dt;
+    this.runTime += dt;
 
     this.updatePlayer(dt, input || {});
     this.updateSiphon(dt);
+    updateAllies(dt, this);
     this.updateUltStrikes(dt);
     this.updateEnemies(dt);
     this.updateTelegraphs(dt);
+    this.updateZones(dt);
+    this.updateDetonations(dt);
     this.updateProjectiles(dt);
     this.updatePickups(dt);
     this.updateMuzzles(dt);
@@ -410,7 +599,7 @@ export class CombatGame {
           if (Math.hypot(e.x - P.x, e.y - P.y) < (72 + e.data.radius * 0.5) * s) {
             P.dashHit.add(e.id);
             const ang = Math.atan2(e.y - P.y, e.x - P.x);
-            this.hurtEnemy(e, P.dashDmg * this.dmgMult, Math.cos(ang), Math.sin(ang), { knock: 330 });
+            this.hurtEnemy(e, P.dashDmg * this.heroDmg, Math.cos(ang), Math.sin(ang), { knock: 330 });
             vfx.spawnRing(e.x, e.y, { r0: 8 * s, r1: 58 * s, color: '#00e676', dur: 0.3, width: 5, flat: true });
             vfx.spawnShards(e.x, e.y - 64 * s, { colors: ['#00e676', '#b9f6ca'], count: 6, speed: 260 });
           }
@@ -422,7 +611,7 @@ export class CombatGame {
         P.dashHit.clear();
       }
     } else {
-      let sp = PLAYER_BASE.speed * this.speedScale;
+      let sp = PLAYER_BASE.speed * this.speedScale * (P.moveMult || 1);
       if (P.siphonOn) sp *= 0.80;
       if (P.slowT > 0) sp *= 0.75;
       if (P.webBoostT > 0) sp *= 1.25;
@@ -458,6 +647,10 @@ export class CombatGame {
     P.y = clamp(P.y, b.minY, b.maxY);
     updateDoomCape(P, dt, this.time);
 
+    // Battleworld tactical tiles: Power Surge boosts fire rate while Doom stands inside.
+    const onTile = this.tileAt(P.x, P.y);
+    this.playerOnTile = onTile ? onTile.type : null;
+
     if (input.firing && !P.siphonOn && P.fireCd <= 0 && P.dashT <= 0) this.shoot(aimX, aimY);
 
     // Elastic Guard: orbiting barrier burns and knocks back nearby heroes.
@@ -469,7 +662,7 @@ export class CombatGame {
         if (Math.hypot(e.x - P.x, e.y - P.y) < (68 + e.data.radius * 0.5) * s) {
           P.guardHitT.set(e.id, this.time + 0.5);
           const ang = Math.atan2(e.y - P.y, e.x - P.x);
-          this.hurtEnemy(e, 16 * this.dmgMult, Math.cos(ang), Math.sin(ang), { knock: 340 });
+          this.hurtEnemy(e, 16 * this.heroDmg, Math.cos(ang), Math.sin(ang), { knock: 340 });
           vfx.spawnRing(e.x, e.y, { r0: 8 * s, r1: 56 * s, color: '#e8f0ff', dur: 0.28, width: 4, flat: true });
           vfx.spawnShards(e.x, e.y - 70 * s, { colors: ['#e8f0ff', '#00e5ff'], count: 5, speed: 240 });
         }
@@ -482,13 +675,16 @@ export class CombatGame {
     const s = this.scale;
     const sides = P.boltsPerShot >= 2 ? [-1, 1] : [P.muzzleSide];
     if (P.boltsPerShot < 2) P.muzzleSide *= -1;
+    const twinSpread = !!P.twinSpread;
+    const spreadMul = twinSpread ? 0.70 : 1;
+    const tier = P.boltTier || 0;
 
     const muzzleY = P.y - 84 * s;
     let baseAim = null;
     for (const side of sides) {
       const mx = P.x + side * 52 * s;
       const my = muzzleY;
-      const aim = Math.atan2(aimY - my, aimX - mx);
+      const aim = Math.atan2(aimY - my, aimX - mx) + (twinSpread ? side * 0.055 : 0);
       if (baseAim === null) baseAim = aim;
       const spread = (Math.random() - 0.5) * 0.03;
       const speed = PLAYER_BASE.boltSpeed * this.speedScale;
@@ -496,8 +692,8 @@ export class CombatGame {
         id: this.nextId++, owner: 'player', kind: 'bolt',
         x: mx, y: my,
         vx: Math.cos(aim + spread) * speed, vy: Math.sin(aim + spread) * speed,
-        radius: 6 * s, damage: PLAYER_BASE.boltDamage * this.dmgMult,
-        pierceLeft: P.pierce, hitIds: new Set(), life: 1.35, color: '#00e676', age: 0,
+        radius: (6 + tier * 0.55) * s, damage: PLAYER_BASE.boltDamage * this.heroDmg * spreadMul,
+        pierceLeft: P.pierce, hitIds: new Set(), life: 1.35, color: '#00e676', age: 0, tier,
       });
       this.muzzles.push({ x: mx, y: my, t: 0, life: 0.075, color: '#00e676', side });
       this.vfx.spawnSparks(mx, my, {
@@ -508,7 +704,8 @@ export class CombatGame {
 
     P.recoilVx -= Math.cos(baseAim) * 34;
     P.recoilVy -= Math.sin(baseAim) * 34;
-    P.fireCd = Math.max(0.045, PLAYER_BASE.fireInterval / (P.fireRateMult * (P.webBoostT > 0 ? 1.65 : 1)));
+    const surge = this.playerOnTile === 'surge' ? 1.25 : 1;
+    P.fireCd = Math.max(0.045, PLAYER_BASE.fireInterval / (P.fireRateMult * (P.webBoostT > 0 ? 1.65 : 1) * surge));
     this.audio.playShoot();
     this.vfx.addShake(0.85, 0.05, -Math.cos(baseAim), -Math.sin(baseAim));
   }
@@ -529,7 +726,7 @@ export class CombatGame {
     dy /= l;
 
     P.dashT = PLAYER_BASE.dashDur;
-    P.dashCd = PLAYER_BASE.dashCooldown;
+    P.dashCd = P.dashCdMax || PLAYER_BASE.dashCooldown;
     P.dashDirX = dx;
     P.dashDirY = dy;
     P.dashId += 1;
@@ -574,13 +771,16 @@ export class CombatGame {
     }
 
     const s = this.scale;
+    const range = 520 * s * (P.siphonRangeMult || 1);
     let best = null;
     let bestD = Infinity;
     for (const e of this.enemies) {
       if (e.dead || e.spawnT > 0.25) continue;
-      if (e.hp < e.maxHp * 0.35) {
+      // Coven Witch marks lower the Siphon threshold from 35% to 50% HP.
+      const threshold = e.markT > 0 ? 0.50 : 0.35;
+      if (e.hp < e.maxHp * threshold) {
         const d = Math.hypot(e.x - P.x, e.y - P.y);
-        if (d < bestD) { bestD = d; best = e; }
+        if (d <= range && d < bestD) { bestD = d; best = e; }
       }
     }
 
@@ -623,11 +823,14 @@ export class CombatGame {
     const power = STOLEN_POWERS[e.type];
     if (!power) return;
 
-    P.hp = Math.min(P.maxHp, P.hp + 20);
+    P.hp = Math.min(P.maxHp, P.hp + (P.siphonHeal || 20));
     e.dead = true;
     this.kills += 1;
     this.steals += 1;
     this.score += e.score + 500;
+    this.awardNs(NS_RULES.steal);
+    this.bumpBounty('steal');
+    if (e.isDecoy) { /* decoys vanish with their master */ }
     this.dropXp(e);
     this.removeOwnedAttacks(e.id);
 
@@ -716,7 +919,7 @@ export class CombatGame {
           id: this.nextId++, owner: 'player', kind: 'disc',
           x: P.x + Math.cos(ang) * 34 * s, y: P.y - 82 * s + Math.sin(ang) * 34 * s,
           vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed,
-          radius: 13 * s, damage: 32 * this.dmgMult,
+          radius: 13 * s, damage: 32 * this.heroDmg,
           pierceLeft: Infinity, hitIds: new Set(), life: 1.7, color: '#ffd600', age: 0,
           rotDir: i % 2 === 0 ? 1 : -1,
         });
@@ -727,7 +930,7 @@ export class CombatGame {
       const targets = this.enemies.filter((e) => !e.dead).sort((a, b) => b.hp - a.hp).slice(0, 5);
       if (targets.length) {
         targets.forEach((e, i) => {
-          this.ultStrikes.push({ enemyId: e.id, delay: 0.08 + i * 0.12, primary: 48 * this.dmgMult, chain: 24 * this.dmgMult, x: e.x, y: e.y });
+          this.ultStrikes.push({ enemyId: e.id, delay: 0.08 + i * 0.12, primary: 48 * this.heroDmg, chain: 24 * this.heroDmg, x: e.x, y: e.y });
         });
       } else {
         for (let i = 0; i < 5; i++) {
@@ -756,7 +959,7 @@ export class CombatGame {
         const d = Math.hypot(dx, dy);
         if (d <= R) {
           const l = d || 1;
-          this.hurtEnemy(e, 46 * this.dmgMult, dx / l, dy / l, { knock: 380 });
+          this.hurtEnemy(e, 46 * this.heroDmg, dx / l, dy / l, { knock: 380 });
         }
       }
     } else if (power.heroId === 'reed') {
@@ -834,11 +1037,16 @@ export class CombatGame {
   }
 
   rollUpgrades() {
-    const pool = UPGRADES.filter((u) => this.upgrades[u.id] < u.max);
+    const hasAllies = !!(this.allies && this.allies.length);
+    const pool = UPGRADES.filter((u) =>
+      this.upgrades[u.id] < u.max &&
+      !(u.id === 'twin' && this.player.twinSpread) &&
+      (!u.requiresAllies || hasAllies));
     for (let i = pool.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [pool[i], pool[j]] = [pool[j], pool[i]];
     }
+    if (!pool.length) return [{ ...FALLBACK_UPGRADE, tier: this.upgrades.heal + 1 }];
     return pool.slice(0, 3).map((u) => ({ ...u, tier: this.upgrades[u.id] + 1 }));
   }
 
@@ -850,19 +1058,22 @@ export class CombatGame {
     const P = this.player;
     switch (id) {
       case 'twin': P.boltsPerShot = 2; break;
-      case 'firerate': P.fireRateMult *= 1.25; break;
+      case 'firerate': P.fireRateMult *= 1.15; break;
       case 'pierce': P.pierce += 1; break;
       case 'siphon': P.siphonTimeReq = Math.max(0.14, P.siphonTimeReq * 0.72); break;
       case 'dashdmg': P.dashDmg += 28; break;
-      case 'maxhp': P.maxHp += 25; P.hp = P.maxHp; break;
+      case 'maxhp': P.maxHp = Math.round(P.maxHp * 1.10); P.hp = P.maxHp; break;
       case 'ultcd':
         P.ultCdMult = Math.max(0.35, P.ultCdMult * 0.75);
         this.ultCd *= 0.75;
         this.ultCdMax = this.ultimate ? this.ultimate.cooldown * P.ultCdMult : 0;
         break;
+      case 'heal': P.hp = Math.min(P.maxHp, P.hp + 35); break;
+      case 'overcharge': break;
       default: break;
     }
     this.upgrades[id] = (this.upgrades[id] || 0) + 1;
+    this.upgradeCounts[id] = (this.upgradeCounts[id] || 0) + 1;
     this.pendingLevelUps = Math.max(0, this.pendingLevelUps - 1);
 
     if (this.pendingLevelUps > 0) {
@@ -905,6 +1116,63 @@ export class CombatGame {
     return true;
   }
 
+  collectStats() {
+    const P = this.player;
+    const b = this.bountyState;
+    return {
+      wave: this.wave,
+      kills: this.kills,
+      steals: this.steals,
+      score: this.score,
+      level: P.level,
+      hp: P.hp,
+      maxHp: P.maxHp,
+      hpPct: P.maxHp > 0 ? P.hp / P.maxHp : 0,
+      time: this.runTime,
+      nsEarned: this.nsEarned,
+      bounty: b ? { id: b.id, done: b.done, value: b.value, target: b.target } : null,
+    };
+  }
+
+  /** Every stage wave cleared and the boss is down. */
+  victory() {
+    if (this.state !== 'playing') return;
+    const P = this.player;
+    const s = this.scale;
+    this.state = 'victory';
+    P.siphonOn = false;
+    P.dashT = 0;
+    this.siphonTargetId = null;
+    this.siphonCharge = 0;
+    this.audio.setSiphonHum(false, 0);
+    this.audio.playVictory();
+    this.vfx.hitStop(60);
+    this.vfx.flashScreen('#ffd600', 0.3, 0.5);
+    this.vfx.spawnArcWord('STAGE CLEARED!', '#ffd600', 1.6);
+    this.vfx.spawnRing(P.x, P.y, { r0: 16 * s, r1: 340 * s, color: '#ffd600', dur: 0.7, width: 10, flat: true, fill: true });
+    this.vfx.spawnRing(P.x, P.y, { r0: 10 * s, r1: 230 * s, color: '#00e676', dur: 0.56, width: 7, flat: true });
+    this.vfx.spawnBurst(P.x, P.y - 100 * s, '#ffd600', 30, 1.3);
+    this.audio.playWave();
+    if (this.callbacks.onVictory) this.callbacks.onVictory(this.collectStats());
+  }
+
+  handleBossDeath(e) {
+    const s = this.scale;
+    // Mirror images shatter when the real Sorcerer Supreme falls.
+    for (const o of this.enemies) {
+      if (o === e || o.dead || o.decoyOf !== e.id) continue;
+      o.dead = true;
+      this.vfx.spawnBurst(o.x, o.y - 80 * s, '#ffd600', 10, 0.9);
+      this.vfx.spawnSmoke(o.x, o.y - 30 * s, { count: 3, size: 11 });
+    }
+    const b = this.bountyState;
+    if (b && b.kind === 'bossHp' && !b.done) {
+      b.hpPct = this.player.maxHp > 0 ? this.player.hp / this.player.maxHp : 0;
+      b.value = 1;
+      if (b.hpPct >= b.threshold) this.completeBounty();
+    }
+  }
+
   gameOver() {
     if (this.state === 'gameover') return;
     const P = this.player;
@@ -922,7 +1190,7 @@ export class CombatGame {
     this.vfx.spawnSmoke(P.x, P.y - 40 * s, { count: 9, size: 20 });
     this.renderer.addScorch(P.x, P.y, 68 * s, { seed: this.nextId++ });
     if (this.callbacks.onGameOver) {
-      this.callbacks.onGameOver({ wave: this.wave, kills: this.kills, steals: this.steals, score: this.score, level: P.level });
+      this.callbacks.onGameOver(this.collectStats());
     }
   }
 
@@ -1022,6 +1290,8 @@ export class CombatGame {
       e.age += dt;
       if (e.spawnT > 0) e.spawnT = Math.max(0, e.spawnT - dt);
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
+      if (e.slowT > 0) e.slowT = Math.max(0, e.slowT - dt);
+      if (e.markT > 0) e.markT = Math.max(0, e.markT - dt);
 
       e.x += e.knockVx * dt;
       e.y += e.knockVy * dt;
@@ -1071,13 +1341,17 @@ export class CombatGame {
   }
 
   steerEnemy(e, tvx, tvy, dt) {
+    // Coven Witch hex marks slow heroes by 45%.
+    const slowMul = e.slowT > 0 ? 0.55 : 1;
+    tvx *= slowMul;
+    tvy *= slowMul;
     const k = 1 - Math.exp(-dt * 7);
     e.vx += (tvx - e.vx) * k;
     e.vy += (tvy - e.vy) * k;
     e.x += e.vx * dt;
     e.y += e.vy * dt;
     const sp = Math.hypot(e.vx, e.vy);
-    const base = e.data.speed * this.speedScale || 1;
+    const base = (e.data.speed * this.speedScale * slowMul) || 1;
     e.moving += (Math.min(1, sp / base) - e.moving) * (1 - Math.exp(-dt * 10));
     e.walkPhase += dt * (4 + sp * 0.02) * e.moving;
   }
@@ -1106,11 +1380,25 @@ export class CombatGame {
     let ty = clamp(P.y + Math.sin(e.orbitAngle) * R * 0.82, b.minY, b.maxY);
 
     e.dashCdT -= dt;
+    if (e.phase2) {
+      e.leapCd -= dt;
+      if (e.leapCd <= 0 && e.dashT <= 0) {
+        // Phase 2: acrobatic leap across the arena with a short dodge window.
+        e.leapCd = rand(2.3, 3.3);
+        const leapA = Math.atan2(P.y - e.y, P.x - e.x) + (Math.random() < 0.5 ? 1 : -1) * rand(0.9, 1.5);
+        e.dashDirX = Math.cos(leapA);
+        e.dashDirY = Math.sin(leapA);
+        e.dashT = 0.34;
+        e.orbitDir *= -1;
+        this.vfx.spawnRing(e.x, e.y, { r0: 8 * s, r1: 62 * s, color: '#ff1744', dur: 0.3, width: 5, flat: true });
+      }
+    }
     if (e.dashT > 0) {
       e.dashT -= dt;
-      tx = clamp(e.x + e.dashDirX * 220 * s, b.minX, b.maxX);
-      ty = clamp(e.y + e.dashDirY * 220 * s, b.minY, b.maxY);
-    } else if (e.dashCdT <= 0) {
+      const leapLen = (e.phase2 ? 300 : 220) * s;
+      tx = clamp(e.x + e.dashDirX * leapLen, b.minX, b.maxX);
+      ty = clamp(e.y + e.dashDirY * leapLen, b.minY, b.maxY);
+    } else if (e.dashCdT <= 0 && !e.phase2) {
       e.dashCdT = rand(2.8, 4.4);
       e.dashT = 0.24;
       e.dashDirX = -Math.sin(e.orbitAngle) * e.orbitDir;
@@ -1121,7 +1409,7 @@ export class CombatGame {
     const dx = tx - e.x;
     const dy = ty - e.y;
     const l = Math.hypot(dx, dy) || 1;
-    const spd = sp * (e.dashT > 0 ? 2.0 : 1.0);
+    const spd = sp * (e.dashT > 0 ? (e.phase2 ? 2.4 : 2.0) : 1.0);
     this.steerEnemy(e, (dx / l) * spd, (dy / l) * spd, dt);
 
     e.fireT -= dt;
@@ -1143,15 +1431,20 @@ export class CombatGame {
     const lead = Math.min(0.32, d / (speed * 2.4));
     dx += P.vx * lead;
     dy += P.vy * lead;
-    const l = Math.hypot(dx, dy) || 1;
-    this.projectiles.push({
-      id: this.nextId++, owner: 'enemy', kind: 'web',
-      x: sx, y: sy, vx: (dx / l) * speed, vy: (dy / l) * speed,
-      radius: 10 * s, damage: 6 * this.dmgMult, slow: 1.5, life: 2.8,
-      color: '#f5f7fa', srcId: e.id, age: 0,
-    });
+    const baseAng = Math.atan2(dy, dx);
+    // Phase 2: a 3-web fan burst replaces the single shot.
+    const fan = e.phase2 ? [-0.32, 0, 0.32] : [0];
+    for (const off of fan) {
+      const a = baseAng + off;
+      this.projectiles.push({
+        id: this.nextId++, owner: 'enemy', kind: 'web',
+        x: sx, y: sy, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
+        radius: 10 * s, damage: (e.isBoss ? 8 : 6) * this.dmgMult, slow: 1.5, life: 2.8,
+        color: '#f5f7fa', srcId: e.id, age: 0,
+      });
+    }
     this.vfx.spawnSparks(sx, sy, {
-      color: '#f5f7fa', count: 3, speed: 140, dir: Math.atan2(dy, dx), spread: 0.5,
+      color: '#f5f7fa', count: 3, speed: 140, dir: baseAng, spread: 0.5,
       life: [0.1, 0.2], size: [1.4, 2.2], gravity: 40,
     });
     this.audio.playWeb();
@@ -1161,6 +1454,28 @@ export class CombatGame {
     const P = this.player;
     const s = this.scale;
     const data = e.data;
+    const b = this.bounds;
+
+    // Sling-Ring Portal: reposition out of corners or on a timer.
+    e.portalCd -= dt;
+    const nearEdge = e.x < b.minX + 84 * s || e.x > b.maxX - 84 * s || e.y < b.minY + 84 * s || e.y > b.maxY - 84 * s;
+    if (!e.beam && e.spawnT <= 0 && (nearEdge || e.portalCd <= 0)) {
+      e.portalCd = rand(4.0, 6.2);
+      const pa = rand(0, TAU);
+      const pR = 290 * s;
+      const nx = clamp(P.x + Math.cos(pa) * pR, b.minX + 30 * s, b.maxX - 30 * s);
+      const ny = clamp(P.y + Math.sin(pa) * pR * 0.8, b.minY + 30 * s, b.maxY - 30 * s);
+      if (Math.hypot(nx - e.x, ny - e.y) > 120 * s) {
+        this.vfx.spawnRing(e.x, e.y, { r0: 46 * s, r1: 6 * s, color: '#ffd600', dur: 0.32, width: 5, flat: true, fill: true });
+        this.vfx.spawnRing(nx, ny, { r0: 8 * s, r1: 56 * s, color: '#ffd600', dur: 0.36, width: 6, flat: true, fill: true });
+        this.vfx.spawnSparks(nx, ny - 80 * s, { color: '#ffd600', count: 8, speed: 220 });
+        e.x = nx;
+        e.y = ny;
+        e.vx = 0;
+        e.vy = 0;
+        this.audio.playOrb();
+      }
+    }
 
     if (e.beam) {
       const b = e.beam;
@@ -1177,7 +1492,7 @@ export class CombatGame {
       }
       if (b.t >= b.teleDur + b.activeDur) {
         e.beam = null;
-        e.fireT = rand(2.2, 3.0);
+        e.fireT = e.phase2 ? rand(1.55, 2.1) : rand(2.2, 3.0);
       }
       e.vx = 0;
       e.vy = 0;
@@ -1200,7 +1515,7 @@ export class CombatGame {
       const sx = e.x;
       const sy = e.y - 104 * s;
       const angle = Math.atan2(P.y - 106 * s - sy, P.x - sx);
-      e.beam = { t: 0, teleDur: 0.82, activeDur: 0.32, angle, fired: false, hit: false };
+      e.beam = { t: 0, teleDur: e.phase2 ? 0.66 : 0.82, activeDur: e.phase2 ? 0.36 : 0.32, angle, fired: false, hit: false };
       this.audio.playBeamCharge();
     }
   }
@@ -1227,14 +1542,50 @@ export class CombatGame {
     if (d > 155 * s) { mx = dx / d; my = dy / d; }
     this.steerEnemy(e, mx * data.speed * this.speedScale, my * data.speed * this.speedScale, dt);
 
+    // Spinning Mjolnir Boomerang: flies out, slows, then returns to Thor.
+    e.hammerCd -= dt;
+    if (e.hammerCd <= 0 && d < 560 * s && (e.isBoss || e.phase2 || e.age > 1.4)) {
+      e.hammerCd = e.phase2 ? rand(2.6, 3.4) : rand(3.6, 4.8);
+      e.castT = 0.24;
+      const sx = e.x;
+      const sy = e.y - 96 * s;
+      const lead = Math.min(0.22, d / 900);
+      const ax = P.x + P.vx * lead - sx;
+      const ay = (P.y - 96 * s) + P.vy * lead - sy;
+      const al = Math.hypot(ax, ay) || 1;
+      const hs = 620 * this.speedScale;
+      this.projectiles.push({
+        id: this.nextId++, owner: 'enemy', kind: 'hammer',
+        x: sx, y: sy, vx: (ax / al) * hs, vy: (ay / al) * hs,
+        radius: 17 * s, damage: (e.isBoss ? 16 : 13) * this.dmgMult * (e.phase2 ? 1.15 : 1),
+        life: 2.8, srcId: e.id, age: 0, t: 0, spin: 0,
+      });
+      this.vfx.spawnSparks(sx, sy, { color: '#00e5ff', count: 6, speed: 260, dir: Math.atan2(ay, ax), spread: 1.0 });
+      this.audio.playBeamFire();
+      return;
+    }
+
     e.fireT -= dt;
     if (e.fireT <= 0) {
-      e.fireT = rand(3.0, 3.9) * Math.max(0.72, 1 - (this.wave - 1) * 0.02);
+      e.fireT = (e.phase2 ? rand(2.4, 3.0) : rand(3.0, 3.9)) * Math.max(0.72, 1 - (this.wave - 1) * 0.02);
       e.castT = 0.45;
-      this.telegraphs.push({
-        kind: 'thor', x: clamp(P.x, b.minX, b.maxX), y: clamp(P.y, b.minY, b.maxY),
-        radius: 96 * s, t: 0, dur: 0.96, ownerId: e.id, color: '#00e5ff',
-      });
+      if (e.phase2) {
+        // Phase 2: 3-Bolt Chain Thunder tracing Doom's path.
+        for (let i = 0; i < 3; i++) {
+          const step = 0.26 * (i + 1);
+          this.telegraphs.push({
+            kind: 'thor',
+            x: clamp(P.x + P.vx * step, b.minX, b.maxX),
+            y: clamp(P.y + P.vy * step, b.minY, b.maxY),
+            radius: 92 * s, t: -(i * 0.2), dur: 0.95, ownerId: e.id, color: '#00e5ff',
+          });
+        }
+      } else {
+        this.telegraphs.push({
+          kind: 'thor', x: clamp(P.x, b.minX, b.maxX), y: clamp(P.y, b.minY, b.maxY),
+          radius: 96 * s * (e.isBoss ? 1.12 : 1), t: 0, dur: 0.96, ownerId: e.id, color: '#00e5ff',
+        });
+      }
       this.audio.playBeamCharge();
     }
   }
@@ -1254,22 +1605,100 @@ export class CombatGame {
     const l = Math.hypot(dx, dy) || 1;
     this.steerEnemy(e, (dx / l) * data.speed * this.speedScale, (dy / l) * data.speed * this.speedScale, dt);
 
+    // Chaos Hex Zone: a telegraphed crimson circle that drains HP inside.
+    e.zoneCd -= dt;
+    if (e.zoneCd <= 0 && e.spawnT <= 0) {
+      e.zoneCd = e.phase2 ? rand(4.2, 5.4) : rand(5.8, 7.4);
+      this.telegraphs.push({
+        kind: 'hexZone',
+        x: clamp(P.x + P.vx * 0.25, b.minX, b.maxX),
+        y: clamp(P.y + P.vy * 0.25, b.minY, b.maxY),
+        radius: 116 * s, t: 0, dur: 0.95, ownerId: e.id, color: '#ff2d6f',
+      });
+      this.audio.playBeamCharge();
+    }
+
+    // Phase 2: Telekinetic Reality Pulse + twin crimson orb telegraph.
+    if (e.phase2) {
+      e.pulseCd -= dt;
+      if (e.pulseCd <= 0 && e.spawnT <= 0) {
+        e.pulseCd = rand(4.6, 5.6);
+        this.realityPulse(e);
+      }
+    }
+
     e.fireT -= dt;
     if (e.fireT <= 0) {
-      e.fireT = rand(1.85, 2.45) * Math.max(0.72, 1 - (this.wave - 1) * 0.02);
-      const sx = e.x;
-      const sy = e.y - 92 * s;
-      const a = Math.atan2(P.y - 104 * s - sy, P.x - sx);
-      const speed = 165 * this.speedScale;
-      this.projectiles.push({
-        id: this.nextId++, owner: 'enemy', kind: 'orb',
-        x: sx, y: sy, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
-        speed, turn: 1.45, radius: 11 * s, damage: 12 * this.dmgMult, life: 4.8,
-        color: '#ff2d6f', srcId: e.id, age: 0, trail: [],
-      });
-      this.vfx.spawnSparks(sx, sy, { color: '#ff2d6f', count: 4, speed: 150, dir: a, spread: 0.8, life: [0.12, 0.28], size: [1.6, 2.8] });
-      this.audio.playOrb();
+      e.fireT = (e.phase2 ? rand(1.35, 1.85) : rand(1.85, 2.45)) * Math.max(0.72, 1 - (this.wave - 1) * 0.02);
+      if (e.phase2) {
+        this.fireHexOrb(e, -0.26);
+        this.fireHexOrb(e, 0.26);
+      } else {
+        this.fireHexOrb(e, 0);
+      }
     }
+  }
+
+  fireHexOrb(e, angleOff = 0, sx = null, sy = null) {
+    const P = this.player;
+    const s = this.scale;
+    const px = sx === null ? e.x : sx;
+    const py = sy === null ? e.y - 92 * s : sy;
+    const a = Math.atan2(P.y - 104 * s - py, P.x - px) + angleOff;
+    const speed = 165 * this.speedScale;
+    this.projectiles.push({
+      id: this.nextId++, owner: 'enemy', kind: 'orb',
+      x: px, y: py, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
+      speed, turn: 1.45, radius: 11 * s, damage: (e.isBoss ? 12 : 11) * this.dmgMult, life: 4.8,
+      color: '#ff2d6f', srcId: e.id, age: 0, trail: [],
+    });
+    this.vfx.spawnSparks(px, py, { color: '#ff2d6f', count: 4, speed: 150, dir: a, spread: 0.8, life: [0.12, 0.28], size: [1.6, 2.8] });
+    this.audio.playOrb();
+  }
+
+  realityPulse(e) {
+    const P = this.player;
+    const s = this.scale;
+    const R = 215 * s;
+    const vfx = this.vfx;
+    vfx.spawnRing(e.x, e.y, { r0: 12 * s, r1: R * 1.5, color: '#ff2d6f', dur: 0.5, width: 9, flat: true, fill: true });
+    vfx.spawnRing(e.x, e.y, { r0: 8 * s, r1: R, color: '#ffd0e0', dur: 0.4, width: 4, flat: true, ink: false });
+    vfx.spawnBurst(e.x, e.y - 92 * s, '#ff2d6f', 16, 1.1);
+    this.audio.playOrb();
+    vfx.addShake(7, 0.3);
+    // Rebound Doom's bolts as crimson hex orbs.
+    for (const p of this.projectiles) {
+      if (p.dead || p.owner !== 'player' || p.kind === 'disc') continue;
+      if (Math.hypot(p.x - e.x, p.y - (e.y - 92 * s)) > R) continue;
+      p.owner = 'enemy';
+      p.kind = 'orb';
+      p.ally = null;
+      p.color = '#ff2d6f';
+      p.damage = 9 * this.dmgMult;
+      p.life = 1.9;
+      p.turn = 0.9;
+      p.srcId = e.id;
+      p.age = 0;
+      p.trail = [];
+      p.hitIds = new Set();
+      p.pierceLeft = 0;
+      p.speed = Math.min(330 * this.speedScale, Math.max(Math.hypot(p.vx, p.vy) * 0.42, 160 * this.speedScale));
+      const pl = Math.hypot(p.vx, p.vy) || 1;
+      p.vx = (-p.vx / pl) * p.speed;
+      p.vy = (-p.vy / pl) * p.speed;
+    }
+    // Shove Doom back without damage.
+    const dx = P.x - e.x;
+    const dy = P.y - e.y;
+    const d = Math.hypot(dx, dy);
+    if (d < 190 * s && d > 1) {
+      P.recoilVx += (dx / d) * 360;
+      P.recoilVy += (dy / d) * 360;
+    }
+    // Twin crimson orbs are telegraphed, then launched.
+    this.telegraphs.push({
+      kind: 'hexOrbs', x: e.x, y: e.y - 92 * s, t: 0, dur: 0.55, ownerId: e.id, color: '#ff2d6f',
+    });
   }
 
   updateReedAI(e, dt) {
@@ -1280,9 +1709,28 @@ export class CombatGame {
     const sp = this.speedScale;
 
     // Frontal guard regenerates one deflect charge at a time.
-    if (e.guardCharges < 2) {
+    if (e.guardCharges < (e.isBoss ? 4 : 2)) {
       e.guardRegenT += dt;
       if (e.guardRegenT >= 1.5) { e.guardCharges += 1; e.guardRegenT = 0; }
+    }
+
+    // Phase 2: Spinning Rubber Slam — a telegraphed AoE ring around Reed.
+    if (e.phase2) {
+      if (e.slamCast > 0) {
+        e.slamCast -= dt;
+        e.vx *= Math.exp(-dt * 12);
+        e.vy *= Math.exp(-dt * 12);
+        e.moving *= Math.exp(-dt * 12);
+        return;
+      }
+      e.slamCd -= dt;
+      if (e.slamCd <= 0 && !e.lunge) {
+        e.slamCd = rand(4.0, 5.0);
+        e.slamCast = 0.72;
+        this.telegraphs.push({ kind: 'reedSlam', x: e.x, y: e.y, radius: 150 * s, t: 0, dur: 0.72, ownerId: e.id, color: '#e8f0ff' });
+        this.audio.playBeamCharge();
+        return;
+      }
     }
 
     if (e.lunge) {
@@ -1374,9 +1822,138 @@ export class CombatGame {
       if (tg.t >= tg.dur) {
         tg.done = true;
         if (tg.kind === 'thor') this.resolveThorStrike(tg);
+        else if (tg.kind === 'reedSlam') this.resolveReedSlam(tg);
+        else if (tg.kind === 'hexZone') this.spawnHexZone(tg);
+        else if (tg.kind === 'hexOrbs') this.resolveHexOrbs(tg);
       }
     }
     this.telegraphs = this.telegraphs.filter((tg) => !tg.done);
+  }
+
+  resolveReedSlam(tg) {
+    const s = this.scale;
+    const vfx = this.vfx;
+    const R = tg.radius;
+    vfx.spawnRing(tg.x, tg.y, { r0: 16 * s, r1: R * 1.35, color: '#e8f0ff', dur: 0.48, width: 10, flat: true, fill: true });
+    vfx.spawnRing(tg.x, tg.y, { r0: 10 * s, r1: R * 0.9, color: '#00e5ff', dur: 0.36, width: 5, flat: true, ink: false });
+    vfx.spawnBurst(tg.x, tg.y - 30 * s, '#e8f0ff', 20, 1.15);
+    vfx.spawnSmoke(tg.x, tg.y - 10 * s, { count: 5, size: 15 });
+    this.renderer.addScorch(tg.x, tg.y, R * 0.36, { seed: this.nextId++ });
+    vfx.addShake(9, 0.3);
+    this.audio.playLunge();
+    if (Math.hypot(this.player.x - tg.x, this.player.y - tg.y) <= R) {
+      this.damagePlayer(22 * this.dmgMult, tg.x, tg.y, 340);
+    }
+  }
+
+  spawnHexZone(tg) {
+    const owner = this.enemies.find((e) => e.id === tg.ownerId && !e.dead);
+    if (!owner) return;
+    if (this.zones.length >= 4) this.zones.shift();
+    this.zones.push({ x: tg.x, y: tg.y, r: tg.radius, t: 0, dur: 3.1, ownerId: tg.ownerId, tickT: 0, seed: this.nextId++ });
+    this.vfx.spawnRing(tg.x, tg.y, { r0: tg.radius * 0.2, r1: tg.radius * 1.08, color: '#ff2d6f', dur: 0.4, width: 6, flat: true });
+    this.audio.playOrb();
+  }
+
+  updateZones(dt) {
+    if (!this.zones.length) return;
+    const P = this.player;
+    const s = this.scale;
+    for (const z of this.zones) {
+      z.t += dt;
+      // Expand in, hold, then shrink away.
+      let k = 1;
+      if (z.t < 0.3) k = z.t / 0.3;
+      else if (z.t > z.dur - 0.7) k = Math.max(0, (z.dur - z.t) / 0.7);
+      z.activeR = z.r * (0.55 + 0.45 * k);
+      if (k <= 0.05) continue;
+      z.tickT -= dt;
+      if (z.tickT <= 0) {
+        z.tickT = 0.45;
+        if (Math.hypot(P.x - z.x, (P.y - z.y) / 0.72) <= z.activeR) {
+          const hit = this.damagePlayer(7 * this.dmgMult, z.x, z.y, 50);
+          if (hit) {
+            this.vfx.spawnSparks(P.x, P.y - 80 * s, { color: '#ff2d6f', count: 6, speed: 200 });
+          }
+        }
+      }
+    }
+    this.zones = this.zones.filter((z) => z.t < z.dur);
+  }
+
+  resolveHexOrbs(tg) {
+    const owner = this.enemies.find((e) => e.id === tg.ownerId && !e.dead);
+    if (!owner) return;
+    const s = this.scale;
+    this.fireHexOrb(owner, -0.2, owner.x - 78 * s, owner.y - 118 * s);
+    this.fireHexOrb(owner, 0.2, owner.x + 78 * s, owner.y - 118 * s);
+    this.vfx.spawnRing(owner.x, owner.y - 92 * s, { r0: 14 * s, r1: 92 * s, color: '#ff2d6f', dur: 0.36, width: 5, flat: false, ink: false });
+  }
+
+  updateDetonations(dt) {
+    if (!this.detonations.length) return;
+    const s = this.scale;
+    for (const d of this.detonations) {
+      d.t -= dt;
+      if (d.t > 0 || d.done) continue;
+      d.done = true;
+      const vfx = this.vfx;
+      vfx.spawnRing(d.x, d.y, { r0: 14 * s, r1: d.r * 1.12, color: '#ff1744', dur: 0.46, width: 9, flat: true, fill: true });
+      vfx.spawnRing(d.x, d.y, { r0: 8 * s, r1: d.r * 0.7, color: '#ffd600', dur: 0.34, width: 5, flat: true, ink: false });
+      vfx.spawnBurst(d.x, d.y - 40 * s, '#ff1744', 22, 1.2);
+      vfx.spawnSmoke(d.x, d.y - 20 * s, { count: 6, size: 16 });
+      this.renderer.addScorch(d.x, d.y, 54 * s, { seed: this.nextId++ });
+      vfx.addShake(8, 0.3);
+      this.audio.playKill();
+      if (this.state !== 'playing') continue;
+      for (const e of [...this.enemies]) {
+        if (e.dead || e.spawnT > 0.25) continue;
+        const dx = e.x - d.x;
+        const dy = e.y - d.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= d.r) {
+          const l = dist || 1;
+          this.hurtEnemy(e, 30 * this.heroDmg, dx / l, dy / l, { knock: 320, shock: true, detonated: true });
+        }
+      }
+    }
+    this.detonations = this.detonations.filter((d) => !d.done);
+  }
+
+  /** Boss Phase 2: comic banner, hit-stop, aura shift and a new attack pattern. */
+  enterBossPhase2(e) {
+    const s = this.scale;
+    const vfx = this.vfx;
+    const col = e.data.color;
+    e.phase2 = true;
+    if (this.callbacks.onBanner) this.callbacks.onBanner('SECOND WIND!', `${e.name} // PHASE 2`, { boss: true });
+    vfx.hitStop(60);
+    vfx.flashScreen(col, 0.3, 0.4);
+    vfx.addShake(13, 0.5);
+    vfx.spawnRing(e.x, e.y, { r0: 16 * s, r1: 270 * s, color: '#ffd600', dur: 0.62, width: 10, flat: true, fill: true });
+    vfx.spawnRing(e.x, e.y, { r0: 10 * s, r1: 190 * s, color: col, dur: 0.5, width: 7, flat: true });
+    vfx.spawnBurst(e.x, e.y - 100 * s, col, 26, 1.3);
+    vfx.spawnSmoke(e.x, e.y - 40 * s, { count: 6, size: 16 });
+    this.audio.playWave();
+
+    if (e.type === 'strange') this.spawnMirrorDecoys(e);
+    else if (e.type === 'spider') e.fireT = 0.3;
+    else if (e.type === 'reed') { e.slamCd = 0.7; e.fireT = 0.8; }
+    else if (e.type === 'thor') e.fireT = 0.5;
+    else if (e.type === 'wanda') { e.pulseCd = 0.8; e.zoneCd = 1.2; }
+  }
+
+  spawnMirrorDecoys(e) {
+    const s = this.scale;
+    const b = this.bounds;
+    for (let i = 0; i < 2; i++) {
+      const ang = (i === 0 ? 0.7 : 2.5) + rand(-0.25, 0.25);
+      const pos = {
+        x: clamp(e.x + Math.cos(ang) * 230 * s, b.minX + 30 * s, b.maxX - 30 * s),
+        y: clamp(e.y + Math.sin(ang) * 170 * s, b.minY + 30 * s, b.maxY - 30 * s),
+      };
+      this.spawnEnemy('strange', { pos, decoyOf: e.id, decoyHp: e.maxHp * 0.22 });
+    }
   }
 
   resolveThorStrike(tg) {
@@ -1433,7 +2010,7 @@ export class CombatGame {
     p.vy = (dy / l) * speed;
     p.owner = 'player';
     p.kind = p.kind === 'orb' ? 'orb' : 'web';
-    p.damage = (p.kind === 'orb' ? 18 : 12) * this.dmgMult;
+    p.damage = (p.kind === 'orb' ? 18 : 12) * this.heroDmg;
     p.life = 2.2;
     p.color = p.kind === 'orb' ? '#e8f0ff' : '#00e5ff';
     p.srcId = null;
@@ -1483,6 +2060,7 @@ export class CombatGame {
     for (const p of this.projectiles) {
       if (p.dead) continue;
       p.age += dt;
+      if (p.kind === 'hammer') continue;
       if (p.owner === 'enemy' && p.kind === 'orb') {
         if (p.age > 0.22) {
           const want = Math.atan2(P.y - 104 * s - p.y, P.x - p.x);
@@ -1501,11 +2079,39 @@ export class CombatGame {
 
     // Move.
     for (const p of this.projectiles) {
-      if (p.dead) continue;
+      if (p.dead || p.kind === 'hammer') continue;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.life -= dt;
       if (p.life <= 0 || p.x < -90 || p.x > w + 90 || p.y < -120 || p.y > h + 110) p.dead = true;
+    }
+
+    // Spinning Mjolnir boomerangs: fly out, slow down, then return to Thor.
+    for (const p of this.projectiles) {
+      if (p.dead || p.kind !== 'hammer') continue;
+      p.t = (p.t || 0) + dt;
+      p.spin = (p.spin || 0) + dt * 24;
+      p.life -= dt;
+      if (p.life <= 0 || p.x < -110 || p.x > w + 110 || p.y < -140 || p.y > h + 130) { p.dead = true; continue; }
+      if (p.t < 0.58) {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        const dampOut = Math.exp(-dt * 1.7);
+        p.vx *= dampOut;
+        p.vy *= dampOut;
+      } else {
+        const owner = this.enemies.find((en) => en.id === p.srcId && !en.dead);
+        if (!owner) { p.dead = true; continue; }
+        const tx = owner.x;
+        const ty = owner.y - 92 * s;
+        const dx = tx - p.x;
+        const dy = ty - p.y;
+        const l = Math.hypot(dx, dy) || 1;
+        const sp = Math.min(760 * this.speedScale, 320 + (p.t - 0.58) * 1500);
+        p.x += (dx / l) * sp * dt;
+        p.y += (dy / l) * sp * dt;
+        if (l < 40 * s) p.dead = true;
+      }
     }
 
     // Elastic Guard: deflect projectiles back at heroes.
@@ -1540,6 +2146,13 @@ export class CombatGame {
         });
         this.hurtEnemy(e, p.damage, dx, dy, { knock: p.kind === 'disc' ? 150 : 70 });
 
+        // Coven Witch hex bolts slow and mark heroes, opening them up to Siphon.
+        if (p.kind === 'hexBolt' && !e.dead) {
+          e.slowT = Math.max(e.slowT || 0, p.slow || 2.4);
+          e.markT = Math.max(e.markT || 0, p.mark || 4.6);
+          this.vfx.spawnRing(e.x, e.y - 70 * s, { r0: 6 * s, r1: 44 * s, color: '#b388ff', dur: 0.3, width: 3, flat: false, ink: false });
+        }
+
         if (p.pierceLeft > 0) {
           if (Number.isFinite(p.pierceLeft)) p.pierceLeft -= 1;
         } else {
@@ -1573,13 +2186,16 @@ export class CombatGame {
       if (P.invulnT > 0) continue;
       if (!ellipseHit(P.x, bodyCy, BODY.doom.rx * s, BODY.doom.ry * s, p.x, p.y, p.radius)) continue;
 
-      p.dead = true;
+      if (p.kind !== 'hammer') p.dead = true;
       if (p.kind === 'web') {
         const hit = this.damagePlayer(p.damage, p.x, p.y, 90);
         if (hit) {
           P.slowT = Math.max(P.slowT, p.slow || 1.5);
           this.vfx.spawnSparks(p.x, p.y, { color: '#f5f7fa', count: 8, speed: 220 });
         }
+      } else if (p.kind === 'hammer') {
+        const hit = this.damagePlayer(p.damage, p.x, p.y, 280);
+        if (hit) this.vfx.spawnSparks(p.x, p.y, { color: '#00e5ff', count: 10, speed: 300 });
       } else {
         const hit = this.damagePlayer(p.damage, p.x, p.y, 170);
         if (hit) this.vfx.spawnBurst(p.x, p.y, '#ff2d6f', 10, 1.05);
@@ -1593,6 +2209,7 @@ export class CombatGame {
 
   removeOwnedAttacks(ownerId) {
     this.telegraphs = this.telegraphs.filter((tg) => tg.ownerId !== ownerId);
+    this.zones = this.zones.filter((z) => z.ownerId !== ownerId);
   }
 
   hurtEnemy(e, amount, dx = 0, dy = 0, opts = {}) {
@@ -1601,6 +2218,7 @@ export class CombatGame {
     const data = e.data;
     e.hp -= amount;
     e.hitFlash = 2 / 60; // pure white for two frames
+    if (e.isBoss && !e.phase2 && e.hp > 0 && e.hp <= e.maxHp * 0.5) this.enterBossPhase2(e);
     const knock = opts.knock === undefined ? 90 : opts.knock;
     e.knockVx += dx * knock;
     e.knockVy += dy * knock;
@@ -1630,7 +2248,16 @@ export class CombatGame {
     this.kills += 1;
     this.score += e.score;
     this.removeOwnedAttacks(e.id);
+    this.awardNs(e.isBoss ? NS_RULES.bossKill : NS_RULES.kill);
     if (opts.stolen) return;
+
+    const killedTile = this.tileAt(e.x, e.y);
+    if (killedTile) this.bumpBounty('tileKills', 1);
+    if (e.isBoss) this.handleBossDeath(e);
+    if (killedTile && killedTile.type === 'cursed' && !opts.detonated) {
+      // Volatile Cursed Tile: heroes defeated inside detonate after a short fuse.
+      this.detonations.push({ x: e.x, y: e.y, t: 0.16, r: 158 * s, done: false });
+    }
 
     const vfx = this.vfx;
     const cx = e.x;
@@ -1653,6 +2280,7 @@ export class CombatGame {
 
     if (this.killTimes.length >= 3) {
       this.killTimes = [];
+      this.bumpBounty('multikill', 1);
       vfx.spawnWord(pick(['OBLITERATED!', 'UNWORTHY!']), {
         x: wx, y: wy - 8, color: pick(['#ffd600', '#ff1744', '#00e676']), size: 64 * scale,
       });

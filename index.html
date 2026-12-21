@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#11131a">
-  <meta name="description" content="Doom's Arena — a top-down comic-book arena roguelite. Fight the Marvel heroes, siphon their powers and survive the waves as Dr. Doom.">
-  <title>Doom's Arena // Roguelite</title>
+  <meta name="description" content="Doom's Campaign — a multi-stage comic-book arena roguelite. Climb a 36-node saga map, upgrade Castle Doom's Armory and siphon Marvel heroes as Dr. Doom.">
+  <title>Doom's Campaign // War-Table Roguelite</title>
 
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23090a0f'/%3E%3Crect x='6' y='6' width='52' height='52' fill='%2300e676' stroke='%23090a0f' stroke-width='6'/%3E%3Ctext x='32' y='47' font-family='Arial Black,Arial,sans-serif' font-size='40' font-weight='900' text-anchor='middle' fill='%23090a0f'%3ED%3C/text%3E%3C/svg%3E">
 
@@ -17,22 +17,24 @@
 </head>
 <body>
   <main class="stage">
-    <canvas id="game" aria-label="Doom's Arena: a top-down comic-book battle between Dr. Doom and waves of Marvel heroes.">
-      Your browser needs Canvas support to show Doom's Arena.
+    <canvas id="game" aria-label="Doom's Campaign: a top-down comic-book battle between Dr. Doom and waves of Marvel heroes.">
+      Your browser needs Canvas support to show Doom's Campaign.
     </canvas>
 
-    <div class="hud">
-      <div class="corner-chip corner-chip--left" aria-label="Wave and hostiles">
+    <div class="hud" id="hud" hidden>
+      <div class="corner-chip corner-chip--left" aria-label="Stage, hostiles and bounty">
         <div class="chip__in">
-          <span class="chip__wave">WAVE <b id="waveNum">01</b></span>
+          <span class="chip__node"><i class="chip__node-k">NODE</i> <b id="nodeNum">01</b> <em>// <span id="nodeShort">NYC</span></em></span>
           <span class="chip__foes" id="hostileText">3 FOES</span>
+          <span class="chip__bounty" id="bountyChip" title="Stage bounty">BOUNTY 0/2</span>
         </div>
       </div>
 
-      <div class="corner-chip corner-chip--right" aria-label="Score and sound">
+      <div class="corner-chip corner-chip--right" aria-label="Score, kills, shards and sound">
         <div class="chip__in">
           <span class="chip__stat"><span class="chip__k">SCORE</span><b id="scoreText">000000</b></span>
           <span class="chip__stat"><span class="chip__k">KILLS</span><b id="killsText">0</b></span>
+          <span class="chip__stat chip__stat--ns"><span class="chip__k">+NS</span><b id="runNsText">0</b></span>
           <button id="muteBtn" class="mute-btn" type="button" aria-pressed="false" aria-label="Sound on. Toggle sound (M)">
             <span class="mute-btn__icon" id="muteIcon" aria-hidden="true">&#9835;</span>
             <kbd>M</kbd>
@@ -89,6 +91,12 @@
             </div>
           </div>
         </div>
+
+        <div class="dock__allies" id="dockAllies" role="group" aria-label="Active allies">
+          <span class="ally-badge ally-badge--bot" id="allyBot" title="DOOMBOT MK-I deployed" hidden>BOT</span>
+          <span class="ally-badge ally-badge--witch" id="allyWitch" title="COVEN WITCH deployed" hidden>WITCH</span>
+          <span class="ally-badge ally-badge--synergy" id="allySynergy" title="LATVERIAN DUO: +15% ally fire rate, +10% Siphon range" hidden>DUO</span>
+        </div>
       </section>
     </div>
 
@@ -101,23 +109,117 @@
       </div>
     </div>
 
-    <div id="gameOver" class="overlay overlay--over" hidden>
-      <div class="defeat" role="dialog" aria-modal="true" aria-labelledby="defeatTitle">
-        <p class="defeat__eyebrow">LATVERIAN THRONE <span>//</span> VACANT</p>
-        <h2 class="defeat__title" id="defeatTitle">DEFEATED</h2>
+    <div id="resultOverlay" class="overlay overlay--result" hidden>
+      <div class="result" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
+        <p class="defeat__eyebrow" id="resultEyebrow">STAGE 01 // MIDTOWN NYC</p>
+        <h2 class="defeat__title" id="resultTitle">VICTORY</h2>
+        <div class="result__stars" id="resultStars" aria-label="Stars earned">☆☆☆</div>
         <div class="defeat__stats">
-          <div><span>WAVE</span><b id="goWave">01</b></div>
-          <div><span>KILLS</span><b id="goKills">0</b></div>
-          <div><span>POWERS STOLEN</span><b id="goSteals">0</b></div>
-          <div><span>SCORE</span><b id="goScore">0</b></div>
+          <div><span>KILLS</span><b id="rsKills">0</b></div>
+          <div><span>STEALS</span><b id="rsSteals">0</b></div>
+          <div><span>SCORE</span><b id="rsScore">0</b></div>
         </div>
-        <button id="playAgain" class="comic-btn" type="button">PLAY AGAIN <span aria-hidden="true">&#8635;</span></button>
-        <p class="hint">PRESS <kbd>ENTER</kbd> TO RESTART</p>
+        <div class="result__ledger" aria-label="Norn Shard rewards">
+          <div><span>KILL NS EARNED</span><b id="rsKillNs">+0 NS</b></div>
+          <div><span>BOUNTY BONUS NS</span><b id="rsBounty">+0 NS</b></div>
+          <div><span>FIRST-CLEAR NS BONUS</span><b id="rsFirst">+0 NS</b></div>
+          <div id="rsReplayRow"><span>REPLAY NS BONUS</span><b id="rsReplay">+0 NS</b></div>
+          <div class="result__total"><span>TOTAL NS</span><b id="rsTotal">+0 NS</b></div>
+        </div>
+        <div class="result__actions">
+          <button id="nextStageBtn" class="comic-btn" type="button" hidden>NEXT STAGE <span aria-hidden="true">&#9654;</span></button>
+          <button id="retryBtn" class="comic-btn comic-btn--ghost" type="button">RETRY <span aria-hidden="true">&#8635;</span></button>
+          <button id="mapBtn" class="comic-btn comic-btn--ghost" type="button">WAR-TABLE MAP</button>
+          <button id="armoryBtn" class="comic-btn comic-btn--gold" type="button">ARMORY</button>
+        </div>
+        <p class="hint" id="resultHint">SHARDS SAVED TO YOUR PROFILE</p>
       </div>
     </div>
+
+    <!-- ==================== Start / Sovereign Entry ==================== -->
+    <section id="entryScreen" class="screen entry" aria-labelledby="entryTitle">
+      <div class="entry__panel">
+        <p class="entry__eyebrow">LATVERIA // WAR-TABLE</p>
+        <h1 class="entry__title" id="entryTitle">DOOM'S <span>CAMPAIGN</span></h1>
+        <p class="entry__lead">CLIMB THE 36-NODE SAGA MAP. SIPHON HEROES. FORGE GOD EMPEROR DOOM.</p>
+        <form id="entryForm" class="entry__form" autocomplete="off" novalidate>
+          <label class="sr-only" for="usernameInput">Username</label>
+          <input id="usernameInput" class="comic-input" type="text" maxlength="16" placeholder="ENTER USERNAME" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="entryNote">
+          <button id="enterBtn" class="comic-btn" type="submit">ENTER LATVERIA</button>
+        </form>
+        <p class="entry__error" id="entryError" role="alert" hidden></p>
+        <div class="entry__saved" id="entrySavedWrap" hidden>
+          <span class="entry__saved-label">SAVED SOVEREIGNS</span>
+          <div id="savedProfiles" class="chip-row"></div>
+        </div>
+        <p class="entry__note" id="entryNote">Saves locally per username in this browser.</p>
+      </div>
+    </section>
+
+    <!-- ==================== War-Table Hub ==================== -->
+    <section id="warTable" class="screen hub" aria-label="War-Table hub" hidden>
+      <header class="hub__top">
+        <div class="hub__user">
+          <span class="hub__avatar" aria-hidden="true">D</span>
+          <div class="hub__user-txt">
+            <b id="wtUser">—</b>
+            <span id="wtRank">EXILED VICTOR</span>
+          </div>
+        </div>
+        <div class="hub__shards" aria-label="Norn Shards balance">
+          <span class="hub__shards-k">NORN SHARDS</span>
+          <b id="wtShards">0</b><i>NS</i>
+        </div>
+        <nav class="hub__tabs" role="tablist" aria-label="War table tabs">
+          <button id="tabMap" class="hub-tab is-active" role="tab" aria-selected="true" aria-controls="panelMap" type="button">CAMPAIGN MAP</button>
+          <button id="tabArmory" class="hub-tab" role="tab" aria-selected="false" aria-controls="panelArmory" type="button">DOOM'S ARMORY</button>
+        </nav>
+        <div class="hub__actions">
+          <button id="wtSwitch" class="hub-btn" type="button">SWITCH USER</button>
+          <button id="wtMute" class="mute-btn" type="button" aria-pressed="false" aria-label="Sound on. Toggle sound (M)">
+            <span id="wtMuteIcon" class="mute-btn__icon" aria-hidden="true">&#9835;</span>
+            <kbd>M</kbd>
+          </button>
+        </div>
+      </header>
+
+      <div id="panelMap" class="hub__panel hub__panel--map" role="tabpanel" aria-labelledby="tabMap">
+        <div class="map-scroll" id="mapScroll" tabindex="0" aria-label="36-node campaign map. Scroll up to preview locked chapters.">
+          <div class="map-inner" id="mapInner">
+            <svg class="map-svg" id="mapSvg" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+            <div class="map-decor" id="mapDecor" aria-hidden="true"></div>
+            <div class="map-nodes" id="mapNodes"></div>
+          </div>
+        </div>
+        <button id="myPositionBtn" class="map-jump" type="button">&#9678; MY POSITION</button>
+        <div class="map-legend" aria-hidden="true">
+          <span><i class="lg lg--current"></i>YOUR NODE</span>
+          <span><i class="lg lg--cleared"></i>CLEARED</span>
+          <span><i class="lg lg--locked"></i>LOCKED</span>
+        </div>
+      </div>
+
+      <div id="panelArmory" class="hub__panel hub__panel--armory" role="tabpanel" aria-labelledby="tabArmory" hidden>
+        <div class="armory" id="armoryScroll">
+          <header class="armory__head">
+            <div>
+              <h2>CASTLE DOOM <span>ARMORY</span></h2>
+              <p>Permanent upgrades. No random rolls. Every purchase saves at once.</p>
+            </div>
+            <div class="armory__wallet"><span>BALANCE</span><b id="armoryShards">0</b><i>NS</i></div>
+          </header>
+          <div id="armoryGrid" class="armory__grid"></div>
+        </div>
+      </div>
+
+      <div id="nodePopup" class="popup" hidden>
+        <div class="popup__backdrop" id="popupBackdrop"></div>
+        <article class="popup__card" id="popupCard" role="dialog" aria-modal="true" aria-labelledby="popupTitle"></article>
+      </div>
+    </section>
   </main>
 
-  <noscript>Doom's Arena needs JavaScript to draw the courtyard and run the fight.</noscript>
+  <noscript>Doom's Campaign needs JavaScript to draw the arenas and run the fights.</noscript>
   <script type="module" src="./main.js"></script>
 </body>
 </html>

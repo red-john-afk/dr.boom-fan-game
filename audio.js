@@ -299,4 +299,25 @@ export class Sfx {
     this._noise({ dur: 0.22, gain: 0.16, type: 'bandpass', freq: 300, endFreq: 1900, q: 0.8 });
     this._tone({ freq: 170, endFreq: 72, type: 'sawtooth', dur: 0.2, gain: 0.14 });
   }
+
+  // --- Meta / hub --------------------------------------------------------
+
+  /** Bright shop chime when an Armory upgrade is bought. */
+  playPurchase() {
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      this._tone({ freq: f, endFreq: f * 1.01, type: 'triangle', dur: 0.22, gain: 0.1, delay: i * 0.05 });
+      this._tone({ freq: f * 2, type: 'sine', dur: 0.18, gain: 0.03, delay: i * 0.05 });
+    });
+    this._noise({ dur: 0.28, gain: 0.04, type: 'highpass', freq: 3000, endFreq: 5200 });
+  }
+
+  /** Rising triumph chord when a stage is cleared. */
+  playVictory() {
+    this._tone({ freq: 98, endFreq: 65.4, type: 'sine', dur: 0.6, gain: 0.3 });
+    [261.6, 329.6, 392, 523.25, 659.3, 784].forEach((f, i) => {
+      this._tone({ freq: f, endFreq: f * 1.004, type: 'sawtooth', dur: 0.5, gain: 0.07, delay: i * 0.085, attack: 0.015 });
+      this._tone({ freq: f * 2, type: 'triangle', dur: 0.4, gain: 0.035, delay: i * 0.085 });
+    });
+    this._chord([523.25, 659.3, 784, 1046.5], { type: 'triangle', dur: 1.2, gain: 0.09, delay: 0.62 });
+  }
 }
