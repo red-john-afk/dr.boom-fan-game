@@ -656,7 +656,9 @@ export class CombatGame {
     const onTile = this.tileAt(P.x, P.y);
     this.playerOnTile = onTile ? onTile.type : null;
 
-    if (input.firing && !P.siphonOn && P.fireCd <= 0 && P.dashT <= 0) this.shoot(aimX, aimY);
+    // Manual only: fires strictly while the fire input is held. Walking, dashing
+    // and dash cooldown never block or interrupt the held trigger.
+    if (input.firing && !P.siphonOn && P.fireCd <= 0) this.shoot(aimX, aimY);
 
     // Elastic Guard: orbiting barrier burns and knocks back nearby heroes.
     if (P.guardT > 0) {

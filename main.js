@@ -1006,31 +1006,6 @@ function readMove() {
   return { ix, iy };
 }
 
-/** Touch smart auto-aim: nearest visible hero, slight priority to <35% HP. */
-function autoAim(P) {
-  const gs = game.scale || 1;
-  const ps = (P.s || gs) * CHARACTER_SCALE;
-  const mzY = P.y - 84 * ps;
-  let best = null;
-  let bestScore = Infinity;
-  for (const e of game.enemies) {
-    if (e.dead || e.spawnT > 0.2) continue;
-    const es = (e.s || gs) * CHARACTER_SCALE;
-    const ex = e.x;
-    const ey = e.y - e.data.bodyOffset * es;
-    const visible = renderer.isWorldVisible(ex, ey, 10);
-    let d = Math.hypot(ex - P.x, ey - mzY);
-    if (e.hp < e.maxHp * 0.35) d *= 0.8; // Siphon-ready heroes get slight priority
-    if (!visible) d *= 3; // prefer targets inside the visible viewport
-    if (d < bestScore) { bestScore = d; best = e; }
-  }
-  if (best) {
-    const es = (best.s || gs) * CHARACTER_SCALE;
-    return { x: best.x, y: best.y - best.data.bodyOffset * es * 0.8 };
-  }
-  return { x: P.x + P.facing * 260 * gs, y: P.y - 105 * gs };
-}
-
 function frame(now) {
   if (!lastTime) lastTime = now;
   let dt = (now - lastTime) / 1000;
@@ -1046,18 +1021,20 @@ function frame(now) {
       // VFX and hit-stop timers keep ticking even while simulation is frozen.
       vfx.update(dt);
       if (mobile && mobile.isTouch()) {
-        // Touch controls: joystick walk, smart auto-aim with 2nd-finger override.
+        // Touch controls: left thumb walks, a dedicated finger on the open
+        // arena aims at its exact world point and fires manual bolts ONLY
+        // while it is held. No auto-aim and no auto-fire.
         const mv = game.state === 'playing' ? mobile.getMove() : { ix: 0, iy: 0 };
-        const override = mobile.getAimOverride();
-        aim = override || autoAim(P);
-        const autoFire = game.state === 'playing' && !P.siphonOn;
+        const touchAim = mobile.getAimPoint();
+        const touchFiring = game.state === 'playing' && mobile.isFiring();
+        aim = touchAim || { x: P.x + P.facing * 260 * game.scale, y: P.y - 105 * game.scale };
         if (game.state === 'playing' && !vfx.isHitStopped()) {
           game.update(dt, {
             moveX: mv.ix,
             moveY: mv.iy,
             aimX: aim.x,
             aimY: aim.y,
-            firing: autoFire,
+            firing: touchFiring,
           });
         }
       } else {

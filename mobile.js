@@ -11,6 +11,9 @@
                         only if ready AND armed, otherwise keeps walking
    Right thumb: SIPHON and ULT buttons (an empty pocket is left for a future
    Parry button). Pause, Fullscreen and Mute live in the slim top bar.
+   Open arena: a dedicated shooting finger (firePointerId) aims at its exact
+   world point and fires manual emerald bolts ONLY while held. It never auto-
+   aims and never auto-fires. Joystick, dash and dash cooldown never stop it.
    ========================================================================== */
 
 const TAU = Math.PI * 2;
@@ -100,7 +103,10 @@ export class MobileControls {
     this.layerDpr = 1;
 
     this.joy = { id: null, sx: 0, sy: 0, ox: 0, oy: 0, ux: 0, uy: 0, dist: 0, raw: 0, mag: 0, active: false };
-    this.aim = { id: null, x: 0, y: 0 };
+    // Dedicated manual shooting finger, separate from joystick and buttons.
+    this.firePointerId = null;
+    this.fireX = 0;
+    this.fireY = 0;
     this.dashArmed = true;
     this.pulseT = 0;
 
@@ -263,18 +269,27 @@ export class MobileControls {
     const g = this.getGame();
     if (this.getScreen() !== 'stage' || !g) return;
     e.preventDefault();
-    try { this.el.capture.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
     const x = e.clientX;
     const y = e.clientY;
-    if (!this.joy.active && this.inJoyZone(x, y)) {
-      this._startJoy(e);
+    // Left-lower joystick zone is movement only: starting a walk never fires.
+    if (this.inJoyZone(x, y)) {
+      if (!this.joy.active) {
+        try { this.el.capture.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+        this._startJoy(e);
+      }
       return;
     }
-    if (this.inJoyZone(x, y)) return; // extra finger inside the stick zone is ignored
-    if (this.aim.id === null) {
-      this.aim.id = e.pointerId;
-      this.aim.x = x;
-      this.aim.y = y;
+    if (g.state !== 'playing') return;
+    // Open arena: take this finger as the manual shooting pointer. Touching
+    // the arena while Siphon Mode is ON cancels the beam and resumes manual
+    // gauntlet fire at once (desktop left-click parity).
+    if (g.player && g.player.siphonOn) this._cancelSiphon();
+    if (this.firePointerId === null) {
+      this.firePointerId = e.pointerId;
+      this.fireX = x;
+      this.fireY = y;
+      try { this.el.capture.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      if (this.audio && this.audio.unlock) this.audio.unlock();
     }
   }
 
@@ -318,15 +333,20 @@ export class MobileControls {
       // >= 1.0 R (tension and dash zones): always full 100% walk speed.
       this.joy.mag = raw <= dz ? 0 : clamp((raw - dz) / (MOBILE_TUNING.FULL_WALK - dz), 0, 1);
       this._evaluateDash();
-    } else if (e.pointerId === this.aim.id) {
-      this.aim.x = e.clientX;
-      this.aim.y = e.clientY;
+    } else if (e.pointerId === this.firePointerId) {
+      if (e.cancelable) e.preventDefault();
+      this.fireX = e.clientX;
+      this.fireY = e.clientY;
     }
   }
 
   _onUp(e) {
     if (e.pointerId === this.joy.id) this._endJoy();
-    if (e.pointerId === this.aim.id) this.aim.id = null;
+    if (e.pointerId === this.firePointerId) this._endFire();
+  }
+
+  _endFire() {
+    this.firePointerId = null;
   }
 
   _endJoy() {
@@ -343,7 +363,7 @@ export class MobileControls {
 
   clearTouches() {
     this._endJoy();
-    this.aim.id = null;
+    this._endFire();
   }
 
   /**
@@ -392,13 +412,32 @@ export class MobileControls {
     return { ix: this.joy.ux * this.joy.mag, iy: this.joy.uy * this.joy.mag };
   }
 
-  /** Second-finger manual aim override, converted into world coordinates. */
-  getAimOverride() {
-    if (!this.touchMode || this.aim.id === null) return null;
+  /** True only while the dedicated shooting finger is held on open arena. */
+  isFiring() {
+    if (!this.touchMode || this.firePointerId === null) return false;
     const g = this.getGame();
-    if (!g || g.state !== 'playing' || !g.player || g.player.siphonOn) return null;
+    return !!(g && g.state === 'playing' && g.player && !g.player.siphonOn);
+  }
+
+  /** Exact world point under the shooting finger, or null when it is lifted. */
+  getAimPoint() {
+    if (!this.touchMode || this.firePointerId === null) return null;
+    const g = this.getGame();
+    if (!g || !g.player || g.state !== 'playing') return null;
     if (!this.renderer || !this.renderer.screenToWorld) return null;
-    return this.renderer.screenToWorld(this.aim.x, this.aim.y);
+    const cv = this.renderer.canvas;
+    const r = cv && cv.getBoundingClientRect ? cv.getBoundingClientRect() : { left: 0, top: 0 };
+    // Client CSS px -> canvas CSS px -> world through zoom, pan and DPR bake.
+    return this.renderer.screenToWorld(this.fireX - r.left, this.fireY - r.top);
+  }
+
+  /** Arena touch while Siphon is ON cancels it back to manual shooting. */
+  _cancelSiphon() {
+    const g = this.getGame();
+    if (!g || g.state !== 'playing' || !g.player || !g.player.siphonOn) return;
+    g.toggleSiphon();
+    haptic(12);
+    this._syncSiphon(false, false);
   }
 
   /* --------------------------- buttons ------------------------------- */
@@ -523,6 +562,51 @@ export class MobileControls {
     c.clearRect(0, 0, this.vw, this.vh);
     if (this.getScreen() !== 'stage' || !g) return;
     this._drawJoystick(g, dt || 0);
+    this._drawAimReticle(g);
+  }
+
+  /** Crisp comic-outlined ring at the held shooting finger's aim point. */
+  _drawAimReticle(g) {
+    if (this.firePointerId === null || !g || g.state !== 'playing') return;
+    const c = this.tctx;
+    if (!c) return;
+    const P = g.player || {};
+    const x = this.fireX;
+    const y = this.fireY;
+    const col = P.siphonOn ? '#ffd600' : (P.webBoostT > 0 ? '#d8ffe8' : '#00e676');
+    const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() / 1000 : 0;
+    const r = 13 + Math.sin(now * 6) * 1.1;
+    c.save();
+    c.lineCap = 'round';
+    const stroke = (color, lw) => {
+      c.strokeStyle = color;
+      c.lineWidth = lw;
+      for (let i = 0; i < 4; i++) {
+        c.save();
+        c.translate(x, y);
+        c.rotate(i * Math.PI / 2 + Math.PI / 4);
+        c.beginPath();
+        c.arc(0, 0, r, -0.36, 0.36);
+        c.stroke();
+        c.beginPath();
+        c.moveTo(r + 4.5, 0);
+        c.lineTo(r + 9.5, 0);
+        c.stroke();
+        c.restore();
+      }
+    };
+    // Thick ink silhouette under a crisp colour stroke (comic outline).
+    stroke('rgba(9,10,15,0.92)', 5.6);
+    stroke(col, 2.2);
+    c.beginPath();
+    c.arc(x, y, 4.4, 0, TAU);
+    c.fillStyle = 'rgba(9,10,15,0.92)';
+    c.fill();
+    c.beginPath();
+    c.arc(x, y, 2.2, 0, TAU);
+    c.fillStyle = col;
+    c.fill();
+    c.restore();
   }
 
   _drawJoystick(g, dt) {
