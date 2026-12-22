@@ -13,6 +13,12 @@ export class Sfx {
     this.hum = null;
     this.lastShot = 0;
     this.lastPickup = 0;
+    // Procedural music pulse state.
+    this.musicTimer = null;
+    this.musicStep = 0;
+    this.musicBoss = 0;
+    this.musicWantOn = false;
+    this.musicWantBoss = false;
   }
 
   unlock() {
@@ -242,7 +248,7 @@ export class Sfx {
   }
 
   playUltimate(power) {
-    const roots = { spider: 220, strange: 246.9, thor: 196, wanda: 174.6, reed: 207.7 };
+    const roots = { spider: 220, strange: 246.9, thor: 196, wanda: 174.6, reed: 207.7, mordo: 233.1, wong: 185, cap: 261.6, ironman: 277.2 };
     const root = roots[power && power.heroId] || 196;
     this._tone({ freq: 130, endFreq: 36, type: 'sine', dur: 0.55, gain: 0.4 });
     this._chord([root, root * 1.5, root * 2, root * 3], { type: 'sawtooth', dur: 0.95, gain: 0.16, delay: 0.03 });
@@ -298,6 +304,93 @@ export class Sfx {
   playLunge() {
     this._noise({ dur: 0.22, gain: 0.16, type: 'bandpass', freq: 300, endFreq: 1900, q: 0.8 });
     this._tone({ freq: 170, endFreq: 72, type: 'sawtooth', dur: 0.2, gain: 0.14 });
+  }
+
+  playShieldClang(scale = 1) {
+    this._tone({ freq: 1480, endFreq: 980, type: 'square', dur: 0.07, gain: 0.075 * scale });
+    this._tone({ freq: 2220, endFreq: 1660, type: 'triangle', dur: 0.16, gain: 0.08 * scale });
+    this._tone({ freq: 740, endFreq: 520, type: 'sine', dur: 0.2, gain: 0.09 * scale });
+    this._noise({ dur: 0.08, gain: 0.09 * scale, type: 'highpass', freq: 3400, endFreq: 2200 });
+  }
+
+  playRicochet() {
+    const f = 1500 + Math.random() * 500;
+    this._tone({ freq: f, endFreq: f * 0.55, type: 'triangle', dur: 0.12, gain: 0.07 });
+    this._tone({ freq: f * 1.5, endFreq: f * 0.8, type: 'square', dur: 0.06, gain: 0.035 });
+    this._noise({ dur: 0.06, gain: 0.06, type: 'highpass', freq: 3000, endFreq: 4800 });
+  }
+
+  playUnibeamCharge() {
+    this._tone({ freq: 110, endFreq: 1320, type: 'sawtooth', dur: 0.85, gain: 0.07, attack: 0.1 });
+    this._tone({ freq: 220, endFreq: 2640, type: 'sine', dur: 0.85, gain: 0.05, attack: 0.1 });
+    this._noise({ dur: 0.85, gain: 0.035, type: 'highpass', freq: 1400, endFreq: 5200 });
+  }
+
+  playUnibeamBlast() {
+    this._noise({ dur: 0.55, gain: 0.24, type: 'bandpass', freq: 2600, endFreq: 480, q: 0.8 });
+    this._tone({ freq: 1320, endFreq: 180, type: 'sawtooth', dur: 0.55, gain: 0.14 });
+    this._tone({ freq: 660, endFreq: 90, type: 'square', dur: 0.5, gain: 0.07 });
+    this._tone({ freq: 84, endFreq: 34, type: 'sine', dur: 0.6, gain: 0.34 });
+  }
+
+  playWardChime() {
+    [523.25, 659.25, 783.99].forEach((f, i) => {
+      this._tone({ freq: f, endFreq: f * 1.004, type: 'triangle', dur: 0.34, gain: 0.06, delay: i * 0.05 });
+      this._tone({ freq: f * 2, type: 'sine', dur: 0.26, gain: 0.022, delay: i * 0.05 });
+    });
+    this._noise({ dur: 0.3, gain: 0.03, type: 'bandpass', freq: 2800, endFreq: 4200, q: 2 });
+  }
+
+  playLatverianBlast() {
+    this._tone({ freq: 92, endFreq: 26, type: 'sine', dur: 0.75, gain: 0.5 });
+    this._tone({ freq: 46, endFreq: 22, type: 'triangle', dur: 0.85, gain: 0.32 });
+    this._chord([110, 164.8, 220, 329.6], { type: 'sawtooth', dur: 0.7, gain: 0.14, delay: 0.02 });
+    this._chord([659.3, 987.8], { type: 'triangle', dur: 0.6, gain: 0.07, delay: 0.06 });
+    this._noise({ dur: 0.65, gain: 0.18, type: 'bandpass', freq: 240, endFreq: 2200, q: 0.7 });
+    this._tone({ freq: 440, endFreq: 1320, type: 'square', dur: 0.32, gain: 0.04, delay: 0.04 });
+  }
+
+  playMissile() {
+    this._noise({ dur: 0.3, gain: 0.12, type: 'bandpass', freq: 900, endFreq: 2400, q: 1.2 });
+    this._tone({ freq: 300, endFreq: 90, type: 'sawtooth', dur: 0.3, gain: 0.07 });
+  }
+
+  // --- Procedural music: combat pulse + smooth Boss Tension layer --------
+
+  /** Called every frame from main. Normal pulse ↔ deeper, faster Boss Tension. */
+  setMusicState({ playing = false, boss = false } = {}) {
+    this.musicWantOn = !!playing;
+    this.musicWantBoss = !!boss;
+    if (!this.ctx) return;
+    if (!this.musicTimer) {
+      this.musicTimer = setInterval(() => this._musicStep(), 145);
+      this.musicStep = 0;
+    }
+  }
+
+  _musicStep() {
+    if (!this.ready || this.muted || !this.musicWantOn) return;
+    this.musicBoss += ((this.musicWantBoss ? 1 : 0) - this.musicBoss) * 0.16;
+    if (this.musicBoss < 0.01) this.musicBoss = 0;
+    const step = this.musicStep = (this.musicStep + 1) % 16;
+    const boss = this.musicBoss;
+    const roots = [73.42, 73.42, 87.31, 65.41];
+    const root = roots[Math.floor(step / 4) % roots.length];
+    // Normal layer: soft eighth-note dark-synth pulse.
+    if (step % 2 === 0) {
+      this._tone({ freq: root, endFreq: root * 0.98, type: 'triangle', dur: 0.16, gain: 0.05 });
+      this._tone({ freq: root * 2, type: 'sine', dur: 0.09, gain: 0.018 });
+    }
+    if (step % 4 === 2) this._noise({ dur: 0.035, gain: 0.022 * (1 + boss), type: 'highpass', freq: 5200, endFreq: 3200 });
+    if (step === 0 || step === 6) this._tone({ freq: root * 3, type: 'sawtooth', dur: 0.22, gain: 0.014, attack: 0.03 });
+    // Boss Tension layer: deeper bass + faster percussion, faded by musicBoss.
+    if (boss > 0.05) {
+      this._tone({ freq: root * 0.5, endFreq: root * 0.48, type: 'sawtooth', dur: 0.2, gain: 0.075 * boss });
+      this._tone({ freq: 58, endFreq: 30, type: 'sine', dur: 0.14, gain: 0.26 * boss });
+      if (step % 2 === 1) this._tone({ freq: 58, endFreq: 34, type: 'sine', dur: 0.1, gain: 0.14 * boss });
+      if (step % 4 === 0) this._noise({ dur: 0.07, gain: 0.06 * boss, type: 'bandpass', freq: 1500, endFreq: 400, q: 0.9 });
+      if (step === 8) this._chord([root * 1.5, root * 2.12, root * 3], { type: 'sawtooth', dur: 0.32, gain: 0.03 * boss });
+    }
   }
 
   // --- Meta / hub --------------------------------------------------------

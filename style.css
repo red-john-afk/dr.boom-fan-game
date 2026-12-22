@@ -3627,4 +3627,136 @@ html[data-touch="on"] .popup {
   }
 }
 
+/* ---------------- Chapter 2: star breakdown, tier banner, map ---------------- */
+
+.result__mult {
+  margin: 4px auto 2px;
+  text-align: center;
+  font-family: "Archivo Black", "Arial Black", Arial, sans-serif;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: #ffd600;
+  text-shadow: 2px 2px 0 #090a0f;
+}
+
+.result__break {
+  display: grid;
+  gap: 4px;
+  margin: 10px auto 12px;
+  width: min(100%, 460px);
+  text-align: left;
+}
+
+.rs-starline {
+  display: grid;
+  grid-template-columns: 46px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  background: #12151d;
+  border: 2px solid #232938;
+  border-left: 4px solid #2a3040;
+  transform: skewX(-3deg);
+  opacity: 0.55;
+}
+
+.rs-starline span {
+  font-size: 13px;
+  letter-spacing: 1px;
+  color: #6b768c;
+}
+
+.rs-starline b {
+  font-family: "Archivo Black", "Arial Black", Arial, sans-serif;
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  line-height: 1.3;
+  color: #c8d2e2;
+}
+
+.rs-starline i {
+  font-style: normal;
+  font-family: "Bangers", Impact, "Arial Black", sans-serif;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: #6b768c;
+}
+
+.rs-starline.is-on {
+  opacity: 1;
+  border-left-color: #ffd600;
+  background: #1a1d14;
+}
+
+.rs-starline.is-on span {
+  color: #ffd600;
+  text-shadow: 1px 1px 0 #090a0f;
+}
+
+.rs-starline.is-on b { color: #fff7d6; }
+.rs-starline.is-on i { color: #00e676; }
+
+.armory__tier {
+  margin: 0 0 12px;
+  padding: 8px 14px;
+  font-family: "Bangers", Impact, "Arial Black", sans-serif;
+  letter-spacing: 0.09em;
+  font-size: 18px;
+  text-align: center;
+  transform: skewX(-4deg);
+  border: 3px solid #090a0f;
+  box-shadow: 4px 4px 0 #090a0f;
+}
+
+.armory__tier.is-locked {
+  background: #1a1e28;
+  color: #9aa6ba;
+}
+
+.armory__tier.is-unlocked {
+  background: linear-gradient(100deg, #ffd600, #ffb300);
+  color: #14130a;
+  text-shadow: 1px 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.armory-card__tier {
+  display: inline-block;
+  margin: 2px 0 6px;
+  padding: 2px 8px;
+  font-family: "Bangers", Impact, "Arial Black", sans-serif;
+  font-size: 13px;
+  letter-spacing: 0.09em;
+  background: #ffd600;
+  color: #14130a;
+  border: 2px solid #090a0f;
+  transform: skewX(-6deg);
+}
+
+.armory-card.is-tier2-locked {
+  filter: saturate(0.55);
+}
+
+.armory-card.is-tier2-locked .armory-card__buy {
+  color: #9aa6ba;
+  background: #1a1e28;
+  border-color: #090a0f;
+  box-shadow: 2px 2px 0 #090a0f;
+  font-size: 11px;
+}
+
+.map-chapter--phase2 {
+  background: linear-gradient(100deg, #1b1606, #241d08);
+  border-color: #090a0f;
+  box-shadow: 5px 5px 0 #090a0f, 0 0 24px rgba(255, 214, 0, 0.16);
+}
+
+.map-chapter--phase2 .map-chapter__k { color: #ffd600; }
+.map-chapter--phase2 b { color: #fff3b0; }
+.map-chapter--phase2 em { color: #00e676; }
+
+.map-landmark--ch2 svg {
+  filter: drop-shadow(2px 3px 0 #090a0f);
+  opacity: 0.9;
+}
+
 

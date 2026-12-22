@@ -5,6 +5,10 @@
    ========================================================================== */
 
 import { CHARACTER_SCALE } from './characters.js';
+import {
+  INK as ART_INK, glow, inkFill, seam, shade, halftone, hatch, spec, ribbon, ribbonChain,
+  limb, joint, starBurst, clamp as artClamp,
+} from './artUtils.js';
 
 const TAU = Math.PI * 2;
 const INK = '#090a0f';
@@ -84,6 +88,7 @@ export function createAllies(loadout, scale, player) {
       phase: rand(0, TAU),
       fireT: rand(0.35, 0.8),
       lanceT: rand(0.2, 0.5),
+      recoilT: 0,
     });
   }
   return list;
@@ -115,6 +120,7 @@ export function updateAllies(dt, game) {
 
   for (const a of list) {
     a.s = as;
+    if (a.recoilT > 0) a.recoilT = Math.max(0, a.recoilT - dt * 7);
     // Each ally holds a side of Doom: Doombot top-left, Witch top-right.
     const side = a.id === 'doombot' ? -1 : 1;
     const sway = Math.sin(game.time * 1.7 + a.phase) * 14 * as;
@@ -164,6 +170,7 @@ export function updateAllies(dt, game) {
     if (!target) { a.fireT = 0.12; continue; }
 
     a.fireT = (a.interval / rateMult) * rand(0.9, 1.15);
+    a.recoilT = 1;
     const mx = a.x + a.facing * 15 * as;
     const my = a.y - (a.id === 'doombot' ? 46 : 58) * as;
     const ty2 = target.y - target.data.bodyOffset * (target.s || s) * CHARACTER_SCALE * 0.9;
@@ -214,7 +221,7 @@ export function updateAllies(dt, game) {
 }
 
 /* --------------------------------------------------------------------------
-   Ally vector art (thick ink outlines, grounded shadows, hover bob)
+   Ally vector art — Dark Comic Noir cel shading on top of artUtils
    -------------------------------------------------------------------------- */
 
 function rgba(hex, alpha) {
@@ -242,221 +249,213 @@ function drawAllyShadow(ctx, a, s, t) {
 function drawDoombot(ctx, a, t) {
   const s = a.s;
   const bob = Math.sin(t * 3.1 + a.bob) * 4;
-  const cy = -46 + bob;
+  const cy = -44 + bob;
+  const rec = clamp(a.recoilT || 0, 0, 1);
+  const lean = clamp((a.vx || 0) / 300, -0.4, 0.4) * 0.12;
   ctx.save();
   ctx.translate(a.x, a.y);
   ctx.scale(s * a.facing, s);
+  ctx.rotate(lean);
 
-  // Thruster glow under the chassis.
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  const tg = ctx.createRadialGradient(0, cy + 18, 0, 0, cy + 18, 26);
-  tg.addColorStop(0, 'rgba(0,230,118,0.55)');
-  tg.addColorStop(1, 'rgba(0,230,118,0)');
-  ctx.fillStyle = tg;
-  ctx.beginPath();
-  ctx.arc(0, cy + 18, 26, 0, TAU);
-  ctx.fill();
-  ctx.restore();
+  // Pre-baked glow stamps: thruster bloom under the chassis.
+  glow(ctx, 0, cy + 18, 30, '#00e676', 0.5 + 0.12 * Math.sin(t * 9 + a.bob));
 
-  // Rear stabiliser fin.
-  ctx.beginPath();
-  ctx.moveTo(-16, cy - 4);
-  ctx.lineTo(-27, cy - 14);
-  ctx.lineTo(-22, cy + 6);
-  ctx.closePath();
-  ctx.fillStyle = '#7d8aa0';
-  ctx.fill();
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 3;
-  ctx.lineJoin = 'round';
-  ctx.stroke();
+  // Rear stabiliser fin with ink hatch.
+  const fin = (c) => { c.moveTo(-15, cy - 4); c.lineTo(-27, cy - 15); c.lineTo(-22, cy + 6); c.closePath(); };
+  inkFill(ctx, fin, '#7d8aa0', { lw: 2.8 });
+  hatch(ctx, fin, { x: -27, y: cy - 15, w: 13, h: 21 }, { alpha: 0.42, gap: 3.6, lw: 0.9 });
 
-  // Silver chassis.
-  const body = ctx.createLinearGradient(0, cy - 18, 0, cy + 16);
-  body.addColorStop(0, '#eef3fb');
-  body.addColorStop(0.45, '#b7c2d4');
-  body.addColorStop(1, '#6f7c92');
-  ctx.beginPath();
-  ctx.ellipse(0, cy, 19, 16, 0, 0, TAU);
-  ctx.fillStyle = body;
-  ctx.fill();
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 3.4;
-  ctx.stroke();
+  // Silver chassis (cel base + shadow wedge).
+  const body = (c) => { c.ellipse(0, cy, 19, 16, 0, 0, TAU); };
+  inkFill(ctx, body, '#b7c2d4', { lw: 3.2 });
+  shade(ctx, body, (c) => {
+    c.beginPath(); c.moveTo(2, cy - 17); c.lineTo(21, cy - 6); c.lineTo(16, cy + 16); c.lineTo(2, cy + 16); c.closePath();
+    c.fillStyle = rgba(INK, 0.36); c.fill();
+    halftone(c, null, { x: 2, y: cy - 16, w: 18, h: 32 }, { alpha: 0.2, spacing: 4 });
+  });
+  spec(ctx, -8, cy - 10, 11, 3, -0.45, 0.9);
 
-  // Doom mask brow plate + emerald visor.
-  ctx.beginPath();
-  ctx.moveTo(-13, cy - 7);
-  ctx.lineTo(14, cy - 5);
-  ctx.lineTo(11, cy + 2);
-  ctx.lineTo(-11, cy + 2);
-  ctx.closePath();
-  ctx.fillStyle = '#181d28';
-  ctx.fill();
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2.6;
-  ctx.stroke();
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.fillStyle = '#00e676';
-  ctx.fillRect(-8, cy - 3.6, 7, 3.2);
-  ctx.fillRect(2, cy - 3.2, 7, 3.2);
-  ctx.restore();
+  // Hooded emerald cowl over the chassis.
+  const cowl = (c) => {
+    c.moveTo(-18, cy - 4);
+    c.quadraticCurveTo(-17, cy - 20, -2, cy - 23);
+    c.quadraticCurveTo(12, cy - 22, 17, cy - 8);
+    c.quadraticCurveTo(6, cy - 13, -6, cy - 11);
+    c.closePath();
+  };
+  inkFill(ctx, cowl, '#12633f', { lw: 2.6 });
+  seam(ctx, (c) => { c.moveTo(-15, cy - 8); c.quadraticCurveTo(-8, cy - 19, 0, cy - 21); }, '#5dd39b', 1.4, 0.6);
+  seam(ctx, (c) => { c.moveTo(-15, cy - 5); c.quadraticCurveTo(-6, cy - 10, 12, cy - 10); }, '#d9a521', 1.4, 0.8);
 
-  // Chest vents.
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2.2;
-  ctx.lineCap = 'round';
-  for (let i = 0; i < 3; i++) {
+  // Doom mask brow plate + emerald eye slit.
+  const face = (c) => { c.moveTo(-10, cy - 12); c.lineTo(13, cy - 11); c.lineTo(14, cy + 1); c.lineTo(8, cy + 8); c.lineTo(-6, cy + 7); c.lineTo(-11, cy); c.closePath(); };
+  inkFill(ctx, face, '#c3d0e0', { lw: 2.4 });
+  shade(ctx, face, (c) => { c.beginPath(); c.moveTo(3, cy - 12); c.lineTo(15, cy - 8); c.lineTo(10, cy + 8); c.lineTo(3, cy + 8); c.closePath(); c.fillStyle = rgba(INK, 0.28); c.fill(); });
+  inkFill(ctx, (c) => { c.rect(-8, cy - 7.4, 20, 5); }, '#121822', { lw: 1.8 });
+  for (const ex of [-4, 4.6]) {
+    ctx.save();
+    ctx.fillStyle = '#b9f6ca';
     ctx.beginPath();
-    ctx.moveTo(-6, cy + 6 + i * 3);
-    ctx.lineTo(6, cy + 6 + i * 3);
-    ctx.stroke();
+    ctx.moveTo(ex - 3.4, cy - 5.6);
+    ctx.lineTo(ex + 3.4, cy - 6);
+    ctx.lineTo(ex + 2.8, cy - 3.4);
+    ctx.lineTo(ex - 2.8, cy - 3.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    glow(ctx, ex, cy - 4.6, 11, '#00e676', 0.72);
+  }
+  // Breather grille.
+  for (let i = 0; i < 2; i++) seam(ctx, (c) => { c.moveTo(-4, cy + 2.4 + i * 2.6); c.lineTo(7, cy + 2.4 + i * 2.6); }, '#1a2332', 1.4, 0.85);
+
+  // Riveted shoulder pods.
+  for (const side of [-1, 1]) {
+    const px = side * 18;
+    const pod = (c) => { c.ellipse(px, cy - 2, 7.5, 6, side * 0.3, 0, TAU); };
+    inkFill(ctx, pod, '#9fafc4', { lw: 2.4 });
+    seam(ctx, (c) => { c.arc(px, cy - 2, 5, side > 0 ? -1.7 : 1.4, side > 0 ? 0.3 : 1.8); }, '#f0f7ff', 1.6, 0.85);
+    joint(ctx, px + 1 * side, cy - 1, 1.3, '#e3edf9', { ink: 1 });
   }
 
-  // Chest emblem.
-  ctx.beginPath();
-  ctx.arc(0, cy + 11, 4, 0, TAU);
-  ctx.fillStyle = '#00e676';
-  ctx.fill();
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  // Tiny forearm blasters (recoil kick) + chest emblem.
+  const muzzleX = 21 - rec * 3;
+  const muzzleY = cy + 2;
+  limb(ctx, 11, cy + 3, muzzleX, muzzleY, 0, 0, 7, 5.5, '#8b9cb3', { ink: 2.2, rimColor: '#eef6ff' });
+  glow(ctx, muzzleX, muzzleY, 9 + rec * 12, '#00e676', 0.5 + rec * 0.4);
+  if (rec > 0.25) {
+    starBurst(ctx, muzzleX + 4, muzzleY, 9 * (0.5 + rec * 0.6), 5, 0.34, t * 9, '#eafff2', INK, 1.5);
+  }
+  inkFill(ctx, (c) => { c.arc(-1, cy + 12, 3.6, 0, TAU); }, '#00e676', { lw: 1.8 });
+  glow(ctx, -1, cy + 12, 10, '#00e676', 0.45);
 
-  // Hover ring under the bot.
+  // Miniature hovering repulsor ring underneath.
   ctx.save();
   ctx.translate(0, cy + 24);
   ctx.scale(1, 0.4);
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.strokeStyle = 'rgba(0,230,118,0.75)';
-  ctx.lineWidth = 2.6;
+  ctx.strokeStyle = rgba(INK, 0.85);
+  ctx.lineWidth = 6;
   ctx.beginPath();
   ctx.arc(0, 0, 15 + Math.sin(t * 5 + a.bob) * 2, 0, TAU);
   ctx.stroke();
+  ctx.strokeStyle = 'rgba(0,230,118,0.85)';
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
   ctx.restore();
-
   ctx.restore();
 }
 
 function drawCovenWitch(ctx, a, t) {
   const s = a.s;
   const bob = Math.sin(t * 2.4 + a.bob) * 6;
-  const base = -14 + bob;
+  const base = -10 + bob;
+  const sway = Math.sin(t * 2.8 + a.phase);
+  const rec = clamp(a.recoilT || 0, 0, 1);
   ctx.save();
   ctx.translate(a.x, a.y);
   ctx.scale(s * a.facing, s);
 
-  // Emerald-violet aura.
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  const glow = ctx.createRadialGradient(0, base - 40, 4, 0, base - 40, 52);
-  glow.addColorStop(0, 'rgba(179,136,255,0.34)');
-  glow.addColorStop(0.55, 'rgba(0,230,118,0.14)');
-  glow.addColorStop(1, 'rgba(0,230,118,0)');
-  ctx.fillStyle = glow;
-  ctx.beginPath();
-  ctx.arc(0, base - 40, 52, 0, TAU);
-  ctx.fill();
-  ctx.restore();
+  // Cached violet-emerald aura (no shadowBlur).
+  glow(ctx, 0, base - 42, 56, '#b388ff', 0.34 + 0.1 * Math.sin(t * 3 + a.phase));
+  glow(ctx, 0, base - 34, 34, '#00e676', 0.22);
 
-  // Flowing cloak body.
-  const cloak = ctx.createLinearGradient(0, base - 62, 0, base);
-  cloak.addColorStop(0, '#7b4be0');
-  cloak.addColorStop(0.55, '#4d2a9a');
-  cloak.addColorStop(1, '#2a1654');
-  ctx.beginPath();
-  ctx.moveTo(-13, base - 54);
-  ctx.quadraticCurveTo(-26, base - 26, -22 + Math.sin(t * 3 + a.phase) * 3, base + 2);
-  ctx.lineTo(4 + Math.sin(t * 2.6 + a.phase) * 4, base + 6);
-  ctx.quadraticCurveTo(26, base - 22, 13, base - 54);
-  ctx.closePath();
-  ctx.fillStyle = cloak;
-  ctx.fill();
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 3.4;
-  ctx.lineJoin = 'round';
-  ctx.stroke();
+  // Flowing tattered cloak body (outer plum + dark emerald lining).
+  const plume = ribbonChain(-8, base - 52, -0.7, 0.85, 62, 5, t * 1.5, a.phase, 0.9, 0.25);
+  ribbon(ctx, plume, { width: 22, taper: 0.35, outer: '#3a1c6e', inner: '#101a33', trim: '#00e676', ink: 2.8, tatter: 3, notch: 5 });
+  const plume2 = ribbonChain(8, base - 52, 0.25 + sway * 0.1, 0.92, 58, 5, t * 1.7, a.phase + 2.1, 0.9, 0.25);
+  ribbon(ctx, plume2, { width: 25, taper: 0.35, outer: '#5b34b8', inner: '#1b1040', trim: '#00e676', ink: 2.8, tatter: 3, notch: 5 });
 
+  // Slender robes with emerald hem trim.
+  const body = (c) => {
+    c.moveTo(-11, base - 52);
+    c.quadraticCurveTo(-22, base - 30, -17 + sway * 1.5, base - 2);
+    c.lineTo(3 + sway * 2, base + 4);
+    c.quadraticCurveTo(20, base - 24, 12, base - 52);
+    c.closePath();
+  };
+  inkFill(ctx, body, '#4d2a9a', { lw: 3 });
+  shade(ctx, body, (c) => {
+    c.beginPath(); c.moveTo(1, base - 54); c.lineTo(23, base - 24); c.lineTo(8, base + 6); c.lineTo(0, base + 4); c.closePath();
+    c.fillStyle = rgba('#120726', 0.42); c.fill();
+    halftone(c, null, { x: 0, y: base - 44, w: 20, h: 46 }, { alpha: 0.22, spacing: 4.2 });
+  });
+  hatch(ctx, (c) => { c.moveTo(-14, base - 30); c.lineTo(-6, base - 32); c.lineTo(-8, base - 4); c.lineTo(-16, base - 4); c.closePath(); }, { x: -16, y: base - 32, w: 10, h: 28 }, { alpha: 0.42, gap: 3.6, lw: 0.9 });
   // Emerald hem trim.
-  ctx.beginPath();
-  ctx.moveTo(-19, base - 6);
-  ctx.quadraticCurveTo(-4, base + 2, 8, base + 1);
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 5.4;
-  ctx.stroke();
-  ctx.strokeStyle = '#00e676';
-  ctx.lineWidth = 2.6;
-  ctx.stroke();
+  seam(ctx, (c) => { c.moveTo(-16, base - 4); c.quadraticCurveTo(-4, base + 3, 8, base + 2); }, '#00e676', 2.8, 0.9);
+  seam(ctx, (c) => { c.moveTo(-5, base - 50); c.quadraticCurveTo(-11, base - 28, -6, base - 4); }, '#8e6cf0', 1.4, 0.6);
 
-  // Hood + pale face.
+  // Flared mantle edges over the shoulders.
+  for (const side of [-1, 1]) {
+    const mp = (c) => {
+      c.moveTo(side * 4, base - 54);
+      c.quadraticCurveTo(side * 20, base - 58, side * 25, base - 44);
+      c.quadraticCurveTo(side * 18, base - 44, side * 12, base - 38);
+      c.quadraticCurveTo(side * 10, base - 46, side * 4, base - 46);
+      c.closePath();
+    };
+    inkFill(ctx, mp, side > 0 ? '#5b2fae' : '#33186b', { lw: 2.4 });
+    seam(ctx, (c) => { c.moveTo(side * 7, base - 51); c.quadraticCurveTo(side * 18, base - 54, side * 23, base - 45); }, '#00e676', 1.6, 0.8);
+  }
+
+  // Hood with dark recessed cavity + pale face.
+  const hood = (c) => {
+    c.moveTo(-15, base - 50);
+    c.quadraticCurveTo(-14, base - 76, 0, base - 84);
+    c.quadraticCurveTo(15, base - 76, 15, base - 50);
+    c.quadraticCurveTo(8, base - 44, 0, base - 44);
+    c.quadraticCurveTo(-8, base - 44, -15, base - 50);
+    c.closePath();
+  };
+  inkFill(ctx, hood, '#5d34b8', { lw: 3 });
+  halftone(ctx, hood, { x: -14, y: base - 82, w: 28, h: 36 }, { alpha: 0.2, spacing: 4 });
+  seam(ctx, (c) => { c.moveTo(-12, base - 52); c.quadraticCurveTo(-10, base - 72, 0, base - 80); }, '#9a76f0', 1.4, 0.6);
+  inkFill(ctx, (c) => { c.ellipse(1, base - 58, 10.5, 12, 0, 0, TAU); }, '#0a0614', { lw: 2.2 });
+  inkFill(ctx, (c) => { c.ellipse(1.5, base - 57, 7.6, 9, 0, 0, TAU); }, '#e9dcff', { lw: 2 });
+  shade(ctx, (c) => { c.ellipse(1.5, base - 57, 7.6, 9, 0, 0, TAU); }, (cc) => {
+    cc.beginPath(); cc.ellipse(5, base - 54, 5, 8, 0, 0, TAU); cc.fillStyle = rgba('#5d34b8', 0.3); cc.fill();
+  });
+  // Glowing emerald eyes.
+  for (const ex of [-1.2, 4.4]) {
+    ctx.beginPath();
+    ctx.ellipse(ex + 0.6, base - 58, 1.7, 1.2, 0, 0, TAU);
+    ctx.fillStyle = '#b9f6ca';
+    ctx.fill();
+    glow(ctx, ex + 0.6, base - 58, 9, '#00e676', 0.7);
+  }
+
+  // Jagged tiny halo circlet above the hood.
+  ctx.save();
+  ctx.translate(1, base - 82);
+  ctx.rotate(t * 0.6 + a.phase);
+  ctx.strokeStyle = '#d9a521';
+  ctx.lineWidth = 2.2;
   ctx.beginPath();
-  ctx.moveTo(-15, base - 50);
-  ctx.quadraticCurveTo(0, base - 84, 15, base - 50);
-  ctx.quadraticCurveTo(10, base - 40, 0, base - 38);
-  ctx.quadraticCurveTo(-10, base - 40, -15, base - 50);
+  for (let i = 0; i < 8; i++) {
+    const ang = i * TAU / 8;
+    const rr = i % 2 === 0 ? 11 : 6.4;
+    const px = Math.cos(ang) * rr;
+    const py = Math.sin(ang) * rr * 0.42;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
   ctx.closePath();
-  ctx.fillStyle = '#5d34b8';
-  ctx.fill();
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 3.2;
   ctx.stroke();
-
-  ctx.beginPath();
-  ctx.ellipse(2, base - 52, 8.5, 9.5, 0, 0, TAU);
-  ctx.fillStyle = '#f1e8ff';
-  ctx.fill();
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2.6;
-  ctx.stroke();
-
-  // Glowing eyes.
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.fillStyle = '#00e676';
-  ctx.beginPath();
-  ctx.arc(-1.5, base - 53, 1.7, 0, TAU);
-  ctx.arc(5.5, base - 53, 1.7, 0, TAU);
-  ctx.fill();
   ctx.restore();
+  glow(ctx, 1, base - 82, 16, '#ffd600', 0.32);
 
-  // Floating hex orb in the raised hand.
-  const orbX = 21;
+  // Sleeve reaching toward the rune lantern orb.
+  const orbX = 21 + rec * 2;
   const orbY = base - 44 + Math.sin(t * 4 + a.phase) * 3;
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  const og = ctx.createRadialGradient(orbX, orbY, 0, orbX, orbY, 18);
-  og.addColorStop(0, 'rgba(255,255,255,0.9)');
-  og.addColorStop(0.35, 'rgba(179,136,255,0.8)');
-  og.addColorStop(1, 'rgba(179,136,255,0)');
-  ctx.fillStyle = og;
-  ctx.beginPath();
-  ctx.arc(orbX, orbY, 18, 0, TAU);
-  ctx.fill();
-  ctx.restore();
-  ctx.beginPath();
-  ctx.arc(orbX, orbY, 6.5, 0, TAU);
-  ctx.fillStyle = '#00e676';
-  ctx.fill();
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2.4;
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(orbX - 1.6, orbY - 1.6, 2.2, 0, TAU);
-  ctx.fillStyle = '#f3fffb';
-  ctx.fill();
-
-  // Sleeve reaching toward the orb.
-  ctx.beginPath();
-  ctx.moveTo(10, base - 40);
-  ctx.quadraticCurveTo(18, base - 34, orbX - 2, orbY + 5);
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 8;
-  ctx.lineCap = 'round';
-  ctx.stroke();
-  ctx.strokeStyle = '#6a3fd0';
-  ctx.lineWidth = 4.2;
-  ctx.stroke();
+  const hx = 17;
+  const hy = base - 38;
+  limb(ctx, 9, base - 40, hx, hy, 3, 4, 9.5, 7, '#6a3fd0', { ink: 2.6, rimColor: '#c7b3ff' });
+  joint(ctx, hx, hy, 4, '#4d2a9a', { ink: 2 });
+  // Rune lantern made of ink rings + cached violet-emerald orb glow.
+  glow(ctx, orbX, orbY, 24, '#b388ff', 0.7);
+  glow(ctx, orbX, orbY, 15, '#00e676', 0.45);
+  inkFill(ctx, (c) => { c.arc(orbX, orbY, 7.4, 0, TAU); }, '#00e676', { lw: 2.6 });
+  inkFill(ctx, (c) => { c.arc(orbX, orbY, 4.4, 0, TAU); }, '#f3fffb', { lw: 0 });
+  seam(ctx, (c) => { c.arc(orbX, orbY, 10.5, t * 2, t * 2 + 2.2); }, '#ffd600', 1.8, 0.85);
+  seam(ctx, (c) => { c.arc(orbX, orbY, 10.5, t * 2 + Math.PI, t * 2 + Math.PI + 2.2); }, '#d1b3ff', 1.8, 0.85);
+  if (rec > 0.3) starBurst(ctx, orbX + 3, orbY - 2, 8 * rec, 4, 0.34, t * 8, '#f1e8ff', INK, 1.4);
 
   ctx.restore();
 }

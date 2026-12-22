@@ -259,7 +259,9 @@ export class Vfx {
   spawnWord(text, { x, y, color = '#ffd600', size = null, rot = null, life = 1.05 } = {}) {
     const s = this.uiScale;
     const label = String(text);
-    const priority = (label === 'POWER STOLEN!' || label === 'OBLITERATED!' || label === 'UNWORTHY!') ? 3 : 1;
+    const priority = (label === 'POWER STOLEN!' || label === 'OBLITERATED!' || label === 'UNWORTHY!'
+      || label === 'BOW TO DOOM!' || label === 'WARD BROKEN!' || label === 'PHASE 2!'
+      || label === 'DEFLECTED!' || label === 'RICOCHET!' || label === 'CLANG!' || label === 'REBOOTED!') ? 3 : 1;
     // Slight vertical stagger so rapid kills stay readable.
     const active = this.words.filter((w) => !w.arc).length;
     const stagger = (active % 4) * 30 * s;

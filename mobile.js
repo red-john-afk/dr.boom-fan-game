@@ -546,8 +546,8 @@ export class MobileControls {
       el.ult.classList.toggle('is-empty', !(u && u.ready));
       el.ult.style.setProperty('--ult-color', u ? u.color : '#ffd600');
       el.ult.style.setProperty('--cd', String(u && !u.ready && u.cdMax > 0 ? clamp(u.cd / u.cdMax, 0, 1) : 0));
-      el.ult.title = u ? u.name : 'No stolen power yet';
-      if (el.ultName) el.ultName.textContent = u ? u.name : 'ULT';
+      el.ult.title = u ? u.name : 'Latverian Blast';
+      if (el.ultName) el.ultName.textContent = u ? u.name : 'LATVERIAN';
     }
   }
 

@@ -39,6 +39,7 @@ const el = {
   waveBanner: $('waveBanner'), waveBannerTitle: $('waveBannerTitle'), waveBannerSub: $('waveBannerSub'),
   levelUp: $('levelUp'), levelUpNum: $('levelUpNum'), levelUpPending: $('levelUpPending'), upgradeCards: $('upgradeCards'),
   resultOverlay: $('resultOverlay'), resultEyebrow: $('resultEyebrow'), resultTitle: $('resultTitle'), resultStars: $('resultStars'),
+  rsStarsBreak: $('rsStarsBreak'), rsStarMult: $('rsStarMult'),
   rsKills: $('rsKills'), rsSteals: $('rsSteals'), rsScore: $('rsScore'),
   rsKillNs: $('rsKillNs'), rsBounty: $('rsBounty'), rsFirst: $('rsFirst'),
   rsReplayRow: $('rsReplayRow'), rsReplay: $('rsReplay'), rsTotal: $('rsTotal'),
@@ -51,7 +52,7 @@ const el = {
   tabMap: $('tabMap'), tabArmory: $('tabArmory'), panelMap: $('panelMap'), panelArmory: $('panelArmory'),
   mapScroll: $('mapScroll'), mapInner: $('mapInner'), mapSvg: $('mapSvg'),
   mapDecor: $('mapDecor'), mapNodes: $('mapNodes'), myPositionBtn: $('myPositionBtn'),
-  armoryScroll: $('armoryScroll'), armoryGrid: $('armoryGrid'), armoryShards: $('armoryShards'),
+  armoryScroll: $('armoryScroll'), armoryGrid: $('armoryGrid'), armoryShards: $('armoryShards'), armoryTierBanner: $('armoryTierBanner'),
   nodePopup: $('nodePopup'), popupCard: $('popupCard'), popupBackdrop: $('popupBackdrop'),
   mobileUi: $('mobileUi'),
   pauseOverlay: $('pauseOverlay'), pauseResumeBtn: $('pauseResumeBtn'), pauseRetryBtn: $('pauseRetryBtn'),
@@ -198,12 +199,13 @@ function updateHud(dt = 0) {
     setText(el.ultState, ultReady ? 'READY' : `${game.ultCd.toFixed(1)}s`);
     setWidth(el.ultFill, ultReady ? 100 : (1 - game.ultCd / Math.max(0.001, game.ultCdMax)) * 100);
   } else {
-    setText(el.ultName, 'ULTIMATE');
-    if (el.slotUlt.title) el.slotUlt.title = '';
-    setText(el.ultState, 'EMPTY');
-    setWidth(el.ultFill, 0);
+    // Fallback: Doom's built-in LATVERIAN BLAST is never an EMPTY slot.
+    setText(el.ultName, 'LATVERIAN');
+    if (el.slotUlt.title !== 'Latverian Blast') el.slotUlt.title = 'Latverian Blast';
+    setText(el.ultState, game.ultCd > 0 ? `${game.ultCd.toFixed(1)}s` : 'READY');
+    setWidth(el.ultFill, game.ultCd > 0 ? (1 - game.ultCd / Math.max(0.001, game.ultCdMax)) * 100 : 100);
   }
-  el.slotUlt.style.setProperty('--ult-color', ult ? ult.color : '#ffd600');
+  el.slotUlt.style.setProperty('--ult-color', ult ? ult.color : '#00e676');
   el.slotUlt.style.setProperty('--cd', String(ult && !ultReady ? clamp(game.ultCd / Math.max(0.001, game.ultCdMax), 0, 1) : 0));
   el.slotUlt.classList.toggle('is-ready', ultReady);
   el.slotUlt.classList.toggle('is-empty', !ultReady);
@@ -223,7 +225,9 @@ function updateHud(dt = 0) {
       foes: foesText, intermission,
       score: game.score, ns: game.nsEarned || 0,
       siphoning, anyWeak,
-      ult: ult ? { name: String(ult.name).split(' ')[0], ready: ultReady, cd: game.ultCd, cdMax: game.ultCdMax, color: ult.color } : null,
+      ult: ult
+        ? { name: String(ult.name).split(' ')[0], ready: ultReady, cd: game.ultCd, cdMax: game.ultCdMax, color: ult.color }
+        : { name: 'LATVERIAN', ready: game.ultCd <= 0, cd: game.ultCd, cdMax: game.ultCdMax, color: '#00e676' },
       allies: { bot: hasBot, witch: hasWitch, duo: hasBot && hasWitch },
     });
   }
@@ -438,6 +442,8 @@ const LANDMARKS = {
   panther: `<path d="M30 104 L34 62 L48 40 L58 52 L70 48 L82 52 L92 40 L106 62 L110 104 Z" fill="#0b0e15" stroke="#2f3a4c" stroke-width="3"/><polygon points="56,62 66,70 56,70" fill="#00e5ff" opacity="0.7"/><polygon points="84,62 74,70 84,70" fill="#00e5ff" opacity="0.7"/><path d="M62 86 L70 92 L78 86" fill="none" stroke="#00e5ff" stroke-width="3" opacity="0.6"/>`,
   forge: `<circle cx="70" cy="56" r="34" fill="none" stroke="#ff8f00" stroke-width="5" opacity="0.7"/><circle cx="70" cy="56" r="22" fill="none" stroke="#3a465a" stroke-width="4"/><circle cx="70" cy="56" r="10" fill="#ff8f00" opacity="0.75"/><polygon points="14,104 24,70 34,104" fill="#0b0e15" stroke="#2f3a4c" stroke-width="3"/><polygon points="106,104 116,70 126,104" fill="#0b0e15" stroke="#2f3a4c" stroke-width="3"/><rect x="18" y="98" width="106" height="8" fill="#0b0e15" stroke="#2f3a4c" stroke-width="3"/>`,
   skull: `<path d="M38 96 Q30 60 56 40 Q70 30 84 40 Q110 60 102 96 L92 104 L48 104 Z" fill="#0b0e15" stroke="#2f3a4c" stroke-width="3"/><circle cx="56" cy="66" r="9" fill="#b388ff" opacity="0.75"/><circle cx="84" cy="66" r="9" fill="#b388ff" opacity="0.75"/><polygon points="70,76 64,88 76,88" fill="#b388ff" opacity="0.55"/><path d="M56 104 L60 116 M70 104 L70 118 M84 104 L80 116" stroke="#2f3a4c" stroke-width="4"/>`,
+  kamartaj: `<path d="M14 68 Q30 56 44 40 Q58 26 70 12 Q82 26 96 40 Q110 56 126 68 L118 68 Q112 80 104 84 L36 84 Q28 80 22 68 Z" fill="#0b0e15" stroke="#ffd600" stroke-width="2.6" stroke-linejoin="round" opacity="0.85"/><rect x="34" y="84" width="72" height="22" fill="#0b0e15" stroke="#2f3a4c" stroke-width="3"/><rect x="52" y="90" width="10" height="16" fill="#ffd600" opacity="0.32"/><rect x="78" y="90" width="10" height="16" fill="#ffd600" opacity="0.32"/><ellipse cx="70" cy="104" rx="54" ry="9" fill="none" stroke="#ffd600" stroke-width="3" opacity="0.55"/><circle cx="70" cy="46" r="10" fill="none" stroke="#ffd600" stroke-width="3" opacity="0.75"/><circle cx="70" cy="46" r="4" fill="#ffd600" opacity="0.6"/>`,
+  avengers: `<path d="M52 108 L56 44 L64 30 L70 18 L76 30 L84 44 L88 108 Z" fill="#0b0e15" stroke="#2f3a4c" stroke-width="3"/><path d="M60 52 H80 M60 68 H80" stroke="#7fe9ff" stroke-width="2" opacity="0.4"/><circle cx="70" cy="40" r="11" fill="#0b0e15" stroke="#ffd600" stroke-width="2.6"/><path d="M66 46 L70 33 L74 46 M67.5 42.5 H72.5" fill="none" stroke="#ffd600" stroke-width="2.2" stroke-linecap="round"/><line x1="70" y1="18" x2="70" y2="6" stroke="#3a465a" stroke-width="3"/><circle cx="70" cy="5" r="3.4" fill="#ff1744" opacity="0.8"/><rect x="18" y="72" width="26" height="36" fill="#0b0e15" stroke="#2f3a4c" stroke-width="3"/><rect x="100" y="80" width="24" height="28" fill="#0b0e15" stroke="#2f3a4c" stroke-width="3"/>`,
   crown: `<polygon points="22,98 28,40 48,62 70,24 92,62 112,40 118,98" fill="#0b0e15" stroke="#2f3a4c" stroke-width="3"/><circle cx="70" cy="72" r="9" fill="#ff1744" opacity="0.8"/><path d="M52 46 L58 52 L52 58 M88 46 L82 52 L88 58" fill="none" stroke="#ff1744" stroke-width="2.5" opacity="0.6"/><rect x="18" y="98" width="104" height="9" fill="#0b0e15" stroke="#2f3a4c" stroke-width="3"/>`,
 };
 
@@ -495,15 +501,25 @@ function renderMap() {
       const ch = it.chapter;
       const lx = ch.id % 2 === 0 ? layout.width * 0.03 : layout.width - 116;
       decor += `<div class="map-landmark" style="left:${lx.toFixed(1)}px;top:${(it.y + 10).toFixed(1)}px;--la:${ch.accent}"><svg viewBox="0 0 140 120" aria-hidden="true">${LANDMARKS[ch.landmark] || LANDMARKS.home}</svg></div>`;
-      decor += `<div class="map-chapter ${ch.playable ? '' : 'is-locked'}" style="top:${(it.y + 26).toFixed(1)}px;--la:${ch.accent}">
-        <span class="map-chapter__k">CHAPTER ${ch.id} // NODES ${(ch.id - 1) * 6 + 1}–${ch.id * 6}</span>
-        <b>${escapeHtml(ch.title)}</b>
+      const isCh2 = ch.id === 2;
+      const chK = isCh2 ? 'CHAPTER 02 // KAMAR-TAJ & AVENGERS TOWER' : `CHAPTER ${ch.id} // NODES ${(ch.id - 1) * 6 + 1}–${ch.id * 6}`;
+      const chTitle = isCh2 ? 'KAMAR-TAJ & AVENGERS TOWER' : ch.title;
+      decor += `<div class="map-chapter ${ch.playable ? '' : 'is-locked'} ${isCh2 ? 'map-chapter--phase2' : ''}" style="top:${(it.y + 26).toFixed(1)}px;--la:${ch.accent}">
+        <span class="map-chapter__k">${chK}</span>
+        <b>${escapeHtml(chTitle)}</b>
         <i>${escapeHtml(ch.subtitle)}</i>
         <em>${ch.playable ? 'PLAYABLE NOW' : 'LOCKED // COMING SOON'}</em>
       </div>`;
       continue;
     }
     const node = it.node;
+    if (node.id >= 7 && node.id <= 12) {
+      // Chapter 2 path silhouettes: pagoda eaves + sling-ring arch (7-9), Avengers Tower + A beacon (10-12).
+      const leftSide = node.id % 2 === 0;
+      const lx2 = leftSide ? layout.width * 0.035 : layout.width - 120;
+      const key = node.id <= 9 ? 'kamartaj' : 'avengers';
+      decor += `<div class="map-landmark map-landmark--ch2" style="left:${lx2.toFixed(1)}px;top:${(it.y - 18).toFixed(1)}px;--la:#ffd600"><svg viewBox="0 0 140 120" aria-hidden="true">${LANDMARKS[key]}</svg></div>`;
+    }
     const state = getNodeState(profile, node);
     const rec = profile.clearedNodes[String(node.id)];
     const stars = rec ? rec.stars : 0;
@@ -548,7 +564,7 @@ function openNodePopup(id) {
     const bountyDone = !!(rec && rec.bountyDone);
     const mod = node.modifier ? `<p class="popup__mod"><b>ARENA MODIFIER //</b> ${escapeHtml(node.modifier.name)} — ${escapeHtml(node.modifier.desc)}</p>` : '';
     const tiles = node.tiles && node.tiles.length
-      ? `<p class="popup__tiles"><b>TILES //</b> ${node.tiles.map((t) => (t.type === 'surge' ? 'POWER SURGE' : 'VOLATILE CURSED')).join(' · ')}</p>`
+      ? `<p class="popup__tiles"><b>TILES //</b> ${node.tiles.map((t) => (t.type === 'surge' ? 'POWER SURGE' : t.type === 'conduit' ? 'SIPHON CONDUIT' : 'VOLATILE CURSED')).join(' · ')}</p>`
       : '';
     html = `
       <button type="button" class="popup__close" data-popup="close" aria-label="Close briefing">&#10005;</button>
@@ -600,11 +616,14 @@ function armoryCardHtml(o) {
   const maxed = o.cost == null;
   const canBuy = !maxed && o.canAfford;
   const btnLabel = maxed ? 'MAXED' : `${o.action} · ${o.cost} NS`;
-  return `<article class="armory-card armory-card--${o.kind} ${maxed ? 'is-maxed' : ''} ${canBuy ? '' : 'is-poor'}" data-item="${o.id}" style="--accent:${o.accent}">
+  const tierBadge = o.tier2 ? `<span class="armory-card__tier">TIER II</span>` : '';
+  const lockCls = o.tier2Locked ? 'is-tier2-locked' : '';
+  return `<article class="armory-card armory-card--${o.kind} ${maxed ? 'is-maxed' : ''} ${canBuy ? '' : 'is-poor'} ${lockCls}" data-item="${o.id}" style="--accent:${o.accent}">
     <div class="armory-card__top">
       <span class="armory-card__tag">${escapeHtml(o.tag)}</span>
-      <span class="armory-card__rank">${o.kind === 'ally' && o.level === 0 ? 'LOCKED' : `RANK ${o.level}/${o.max}`}</span>
+      <span class="armory-card__rank">${o.kind === 'ally' && o.level === 0 ? 'LOCKED' : `RANK ${o.level}/${o.max}${o.fullMax && o.fullMax !== o.max ? ` (II: ${o.fullMax})` : ''}`}</span>
     </div>
+    ${tierBadge}
     <h3 class="armory-card__name">${escapeHtml(o.name)}</h3>
     <p class="armory-card__blurb">${escapeHtml(o.blurb)}</p>
     <div class="armory-card__pips" aria-hidden="true">${pips.join('')}</div>
@@ -622,6 +641,12 @@ function renderArmory() {
     <h3 class="armory-card__name">FUSION ALTAR — COMING SOON</h3>
     <p class="armory-card__blurb">Fuse 2 identical 1★ allies → 2★ [×1.6 HP/DMG]. Four total → 3★ [×3.2 HP/DMG]. Expanded Trait Synergies and full Battleworld tiles are on the way.</p>
   </article>`;
+  const tier2On = !!(profile.clearedNodes && profile.clearedNodes['6']);
+  if (el.armoryTierBanner) {
+    el.armoryTierBanner.textContent = tier2On ? 'PHASE II UNLOCKED — HIGHER CAPS' : 'PHASE II LOCKED — CLEAR NODE 6 TO UNLOCK';
+    el.armoryTierBanner.classList.toggle('is-unlocked', tier2On);
+    el.armoryTierBanner.classList.toggle('is-locked', !tier2On);
+  }
   el.armoryGrid.innerHTML = offers.map(armoryCardHtml).join('') + fusion;
 }
 
@@ -639,6 +664,7 @@ function stopStage() {
   el.levelUp.hidden = true;
   el.resultOverlay.hidden = true;
   audio.setSiphonHum(false, 0);
+  audio.setMusicState({ playing: false, boss: false });
   if (game) game.stop();
   vfx.clear();
 }
@@ -678,6 +704,10 @@ function handleStageEnd(won, stats) {
   audio.setSiphonHum(false, 0);
   const outcome = resolveStageResult(profile, activeStage, won, stats);
   saveProfile(profile);
+  audio.setMusicState({ playing: false, boss: false });
+  if (outcome.chapter2Conquered) {
+    showBanner('PHASE 2 CONQUERED!', 'CHAPTER 2 COMPLETE // NODES 7-12 CLEARED', { cleared: true });
+  }
   showResult(outcome, stats);
 }
 
@@ -701,10 +731,19 @@ function showResult(outcome, stats) {
   el.rsReplay.textContent = `+${outcome.replayBonus} NS`;
   el.rsReplayRow.hidden = outcome.replayBonus <= 0;
   el.rsTotal.textContent = `+${outcome.totalNs} NS`;
+  // Explicit 1-3 star breakdown + score/bonus multiplier.
+  if (el.rsStarsBreak && Array.isArray(outcome.starBreakdown)) {
+    el.rsStarsBreak.innerHTML = outcome.starBreakdown.map((l) =>
+      `<div class="rs-starline ${l.earned ? 'is-on' : ''}"><span>${'★'.repeat(l.stars)}</span><b>${escapeHtml(l.text)}</b><i>${l.earned ? 'EARNED' : '—'}</i></div>`).join('');
+  }
+  if (el.rsStarMult) {
+    el.rsStarMult.textContent = outcome.won ? `★ STAR MULTIPLIER ×${outcome.starMult.toFixed(2)} — SCORE & REPLAY BONUS BOOSTED` : '';
+    el.rsStarMult.hidden = !outcome.won;
+  }
   el.nextStageBtn.hidden = !outcome.unlockedNext;
   el.nextStageBtn.dataset.next = outcome.unlockedNext ? String(outcome.unlockedNext) : '';
   el.resultHint.textContent = outcome.won
-    ? `SHARDS SAVED TO ${String(profile.displayName).toUpperCase()} // ${outcome.unlockedNext ? `STAGE ${pad2(outcome.unlockedNext)} UNLOCKED` : 'CHAPTER 1 COMPLETE — LOCKED CHAPTERS COMING SOON'}`
+    ? `SHARDS SAVED TO ${String(profile.displayName).toUpperCase()} // ${outcome.unlockedNext ? `STAGE ${pad2(outcome.unlockedNext)} UNLOCKED` : (outcome.chapter2Conquered ? 'PHASE 2 CONQUERED! CHAPTER 2 COMPLETE — LOCKED CHAPTERS COMING SOON' : 'CHAPTER 1 COMPLETE — LOCKED CHAPTERS COMING SOON')}`
     : 'PARTIAL NS FROM KILLS & STEALS SAVED — NO RUN IS WASTED';
 }
 
@@ -1062,6 +1101,11 @@ function frame(now) {
 
     const touch = !!(mobile && mobile.isTouch());
     renderer.render({ time: elapsed, dt: paused ? 0 : dt, game, vfx, aim, touch });
+    // Procedural music: normal combat pulse, deeper Boss Tension layer on Stage Bosses (Nodes 9 & 12).
+    audio.setMusicState({
+      playing: game.state === 'playing' && !paused,
+      boss: !!(game.stage && (game.stage.id === 9 || game.stage.id === 12) && game.enemies.some((e) => e.isBoss && !e.dead)),
+    });
     updateHud(dt);
     if (mobile) mobile.render(paused ? 0 : dt);
   }

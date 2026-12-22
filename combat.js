@@ -38,6 +38,10 @@ export const HERO_DATA = {
   thor:    { hp: 165, speed: 92,  xp: 26, score: 300, radius: 30, bodyOffset: 112, bodyRX: 42, bodyRY: 100, color: '#00e5ff', beam: false },
   wanda:   { hp: 76,  speed: 172, xp: 16, score: 200, radius: 24, bodyOffset: 98,  bodyRX: 38, bodyRY: 88,  color: '#ff2d6f', beam: false },
   reed:    { hp: 104, speed: 142, xp: 18, score: 180, radius: 25, bodyOffset: 100, bodyRX: 34, bodyRY: 92,  color: '#e8f0ff', beam: false },
+  mordo:   { hp: 96,  speed: 152, xp: 18, score: 210, radius: 24, bodyOffset: 100, bodyRX: 36, bodyRY: 92,  color: '#8ff0c4', beam: false },
+  wong:    { hp: 134, speed: 106, xp: 22, score: 270, radius: 28, bodyOffset: 102, bodyRX: 40, bodyRY: 94,  color: '#ffd600', beam: false },
+  cap:     { hp: 116, speed: 160, xp: 20, score: 240, radius: 25, bodyOffset: 98,  bodyRX: 38, bodyRY: 90,  color: '#6fd8ff', beam: false },
+  ironman: { hp: 126, speed: 140, xp: 24, score: 290, radius: 26, bodyOffset: 104, bodyRX: 38, bodyRY: 94,  color: '#ffb347', beam: true },
 };
 
 export const STOLEN_POWERS = {
@@ -46,6 +50,16 @@ export const STOLEN_POWERS = {
   thor:    { heroId: 'thor',    name: 'MJOLNIR STORM',    color: '#00e5ff', cooldown: 12, desc: 'Calls down 5 chain-lightning strikes on the strongest enemies.' },
   wanda:   { heroId: 'wanda',   name: 'CHAOS SURGE',      color: '#ff2d6f', cooldown: 11, desc: 'Vaporizes enemy projectiles and erupts a crimson blast around Doom.' },
   reed:    { heroId: 'reed',    name: 'ELASTIC GUARD',    color: '#e8f0ff', cooldown: 10, desc: 'A 3s orbiting barrier deflects projectiles and deals knockback damage.' },
+  mordo:   { heroId: 'mordo',   name: 'TRIBUNAL SLAM',   color: '#ffd600', cooldown: 10, desc: 'Wide gold-emerald shockwave arc that knocks enemies back and stuns them for 1.1s.' },
+  wong:    { heroId: 'wong',    name: 'SANCTUARY WARD',  color: '#ffd600', cooldown: 11, desc: '3.2s golden ward deletes incoming projectiles and restores +18 HP.' },
+  cap:     { heroId: 'cap',     name: 'VIBRANIUM RICOCHET', color: '#6fd8ff', cooldown: 10, desc: 'Hurls a spinning shield straight along your manual aim. Ricochets through up to 5 enemies or edges.' },
+  ironman: { heroId: 'ironman', name: 'UNIBEAM OVERDRIVE', color: '#7fe9ff', cooldown: 12, desc: 'Continuous piercing cyan-white beam for 1.1s that strictly follows your live manual aim.' },
+};
+
+/** Doom's built-in signature Ultimate. Always equipped until a stolen power replaces it. */
+export const BASE_ULTIMATE = {
+  heroId: 'doom', base: true, name: 'LATVERIAN BLAST', color: '#00e676', cooldown: 11,
+  desc: 'Emerald-gold arcane shockwave: heavy knockback damage to nearby foes, erases nearby enemy bullets and leaves a scorch ring.',
 };
 
 export const UPGRADES = [
@@ -127,6 +141,7 @@ export class CombatGame {
     this.tiles = [];
     this.siphonTargetId = null;
     this.siphonCharge = 0;
+    if (this.player) { this.player.overbeam = null; this.player.wardT = 0; }
     this.audio.setSiphonHum(false, 0);
   }
 
@@ -190,9 +205,16 @@ export class CombatGame {
     this.steals = 0;
     this.nsEarned = 0;
 
-    this.ultimate = null;
+    // Doom always has his built-in Latverian Blast; stealing a hero power swaps
+    // it out for that stronger power until the stage resets.
+    this.ultimate = { ...BASE_ULTIMATE };
+    this.stolenPower = null;
+    this.stolenUnique = new Set();
+    this.stolenUsedSet = new Set();
+    this.stolenUltsUsed = 0;
+    this.lowHpDropped = false;
     this.ultCd = 0;
-    this.ultCdMax = 0;
+    this.ultCdMax = BASE_ULTIMATE.cooldown;
     this.siphonTargetId = null;
     this.siphonCharge = 0;
     this.siphonFxT = 0;
@@ -230,8 +252,14 @@ export class CombatGame {
     P.webBoostT = 0;
     P.slowT = 0;
     P.guardT = 0;
+    P.wardT = 0;
+    P.overbeam = null;
     P.invulnT = 0;
     P.hurtT = 0;
+    P.recoilT = 0;
+    P.aimX = startX + 260;
+    P.aimY = startY - 105;
+    P.trophies = L.clearedNodes || null;
     P.dashT = 0;
     P.dashCd = 0;
     P.dashId = 0;
@@ -501,6 +529,25 @@ export class CombatGame {
     e.slamCast = 0;
     e.hammerCd = rand(2.2, 3.4);
     e.zoneCd = rand(3.6, 5.2);
+    e.stunT = 0;
+    e.hurtT = 0;
+    e.recoilT = 0;
+    e.telegraphT = 0;
+    e.telegraphColor = null;
+    e.braceT = 0;
+    e.braceCd = rand(3.2, 4.8);
+    e.shieldOut = 0;
+    e.shieldCd = rand(2.4, 3.8);
+    e.wardUp = false;
+    e.wardFocus = 0;
+    e.wardT = 0;
+    e.wardCd = rand(2.4, 3.6);
+    e.missileCd = rand(2.8, 3.8);
+    e.aimAngle = 0;
+    e.phase2Tag = '';
+    e.portalCd = rand(2.2, 4.0);
+    e.unibeamCd = rand(4.6, 6.6);
+    e.vaultLeft = 0;
     if (boss) {
       e.isBoss = true;
       e.bossType = type;
@@ -568,17 +615,30 @@ export class CombatGame {
     this.moveY = iy;
 
     P.fireCd = Math.max(0, P.fireCd - dt);
-    P.dashCd = Math.max(0, P.dashCd - dt);
+    // Binding-rune zones from Baron Mordo slow Dash cooldown recharge by 40%
+    // (2.5s). They NEVER slow Doom's walk speed.
+    let dashRecharge = 1;
+    for (const z of this.zones) {
+      if (z.kind !== 'dashSlow') continue;
+      const zr = (z.activeR || z.r);
+      if (Math.hypot(P.x - z.x, (P.y - z.y) / 0.72) <= zr) { dashRecharge = 0.6; break; }
+    }
+    P.dashCd = Math.max(0, P.dashCd - dt * dashRecharge);
     P.webBoostT = Math.max(0, P.webBoostT - dt);
     P.slowT = Math.max(0, P.slowT - dt);
     P.invulnT = Math.max(0, P.invulnT - dt);
     P.hurtT = Math.max(0, P.hurtT - dt);
+    P.recoilT = Math.max(0, P.recoilT - dt * 7);
     if (P.guardT > 0) P.guardT = Math.max(0, P.guardT - dt);
+    if (P.wardT > 0) P.wardT = Math.max(0, P.wardT - dt);
     if (this.ultCd > 0) this.ultCd = Math.max(0, this.ultCd - dt);
+    if (this.reticleKick > 0) this.reticleKick = Math.max(0, this.reticleKick - dt * 7);
 
     const aimX = Number.isFinite(input.aimX) ? input.aimX : P.x + P.facing * 220;
     const aimY = Number.isFinite(input.aimY) ? input.aimY : P.y - 90 * s * CS;
     P.facing = aimX >= P.x ? 1 : -1;
+    P.aimX = aimX;
+    P.aimY = aimY;
     this.aimX = aimX;
     this.aimY = aimY;
 
@@ -656,9 +716,12 @@ export class CombatGame {
     const onTile = this.tileAt(P.x, P.y);
     this.playerOnTile = onTile ? onTile.type : null;
 
+    // UNIBEAM OVERDRIVE: strictly follows the live manual aim vector.
+    if (P.overbeam) this.updateOverbeam(dt, aimX, aimY);
+
     // Manual only: fires strictly while the fire input is held. Walking, dashing
     // and dash cooldown never block or interrupt the held trigger.
-    if (input.firing && !P.siphonOn && P.fireCd <= 0) this.shoot(aimX, aimY);
+    if (input.firing && !P.siphonOn && P.fireCd <= 0 && !P.overbeam) this.shoot(aimX, aimY);
 
     // Elastic Guard: orbiting barrier burns and knocks back nearby heroes.
     if (P.guardT > 0) {
@@ -713,6 +776,8 @@ export class CombatGame {
 
     P.recoilVx -= Math.cos(baseAim) * 34;
     P.recoilVy -= Math.sin(baseAim) * 34;
+    P.recoilT = 1;
+    this.reticleKick = 1;
     const surge = this.playerOnTile === 'surge' ? 1.25 : 1;
     P.fireCd = Math.max(0.045, PLAYER_BASE.fireInterval / (P.fireRateMult * (P.webBoostT > 0 ? 1.65 : 1) * surge));
     this.audio.playShoot();
@@ -786,7 +851,9 @@ export class CombatGame {
 
     const s = this.scale;
     const as = s * CS;
-    const range = 520 * s * (P.siphonRangeMult || 1);
+    // Siphon Conduit tile: +30% Siphon range inside the gold rune ring.
+    const onConduit = this.playerOnTile === 'conduit';
+    const range = 520 * s * (P.siphonRangeMult || 1) * (onConduit ? 1.3 : 1);
     let best = null;
     let bestD = Infinity;
     for (const e of this.enemies) {
@@ -811,7 +878,8 @@ export class CombatGame {
       this.siphonCharge = 0;
       haptic(12); // Siphon lock tick
     }
-    this.siphonCharge += dt;
+    // Siphon Conduit tile: +35% faster lock inside the ring.
+    this.siphonCharge += dt * (onConduit ? 1.35 : 1);
     const k = clamp(this.siphonCharge / P.siphonTimeReq, 0, 1);
     this.audio.setSiphonHum(true, k);
 
@@ -852,9 +920,13 @@ export class CombatGame {
     this.dropXp(e);
     this.removeOwnedAttacks(e.id);
 
+    this.stolenPower = { ...power };
     this.ultimate = { ...power };
+    this.stolenUnique.add(e.type);
     this.ultCd = 0;
     this.ultCdMax = power.cooldown * P.ultCdMult;
+    if (e.type === 'wong' || e.type === 'strange' || e.type === 'mordo') this.bumpBounty('stealMystic', 1);
+    P.recoilT = 1;
 
     P.siphonOn = false;
     this.siphonTargetId = null;
@@ -884,25 +956,32 @@ export class CombatGame {
   }
 
   triggerUltimate() {
-    if (this.state !== 'playing' || !this.ultimate || this.ultCd > 0) return false;
+    if (this.state !== 'playing' || this.ultCd > 0) return false;
     const P = this.player;
     const s = this.scale;
-    const power = this.ultimate;
+    const power = this.ultimate || BASE_ULTIMATE;
 
     this.ultCdMax = power.cooldown * P.ultCdMult;
     this.ultCd = this.ultCdMax;
+    if (power.base) {
+      this.stolenUltsUsed = this.stolenUltsUsed || 0;
+    } else {
+      this.stolenUltsUsed = (this.stolenUltsUsed || 0) + 1;
+      this.stolenUsedSet.add(power.heroId);
+    }
 
-    const word = pick(['BOW TO DOOM!', 'MAXIMUM POWER!']);
+    const word = power.base ? 'BOW TO DOOM!' : pick(['MAXIMUM POWER!', 'BOW TO DOOM!']);
     this.vfx.spawnWord(word, {
       x: P.x + P.facing * 70 * s,
       y: Math.max(170 * this.vfx.uiScale, P.y - 210 * s),
-      color: Math.random() < 0.5 ? '#ffd600' : '#00e676',
+      color: power.base ? '#00e676' : (Math.random() < 0.5 ? '#ffd600' : '#00e676'),
       size: 60 * this.vfx.uiScale,
     });
     this.vfx.flashScreen(power.color, 0.22, 0.3);
     this.vfx.addShake(11, 0.4);
     this.vfx.hitStop(60);
     this.audio.playUltimate(power);
+    if (power.heroId === 'ironman') this.audio.playUnibeamCharge();
     this.executeUltimate(power);
     return true;
   }
@@ -912,7 +991,47 @@ export class CombatGame {
     const s = this.scale;
     const vfx = this.vfx;
 
-    if (power.heroId === 'spider') {
+    if (power.base || power.heroId === 'doom') {
+      // LATVERIAN BLAST — built-in signature Ultimate.
+      const R = 250 * s;
+      const as = s * CS;
+      P.siphonOn = false;
+      vfx.spawnRing(P.x, P.y, { r0: 18 * s, r1: R * 1.15, color: '#00e676', dur: 0.62, width: 14, flat: true, fill: true });
+      vfx.spawnRing(P.x, P.y, { r0: 12 * s, r1: R, color: '#ffd600', dur: 0.52, width: 9, flat: true });
+      vfx.spawnRing(P.x, P.y, { r0: 8 * s, r1: R * 0.62, color: '#fff3b0', dur: 0.4, width: 4, flat: true, ink: false });
+      for (let i = -5; i <= 5; i++) {
+        const a = (i / 5) * 1.15 - 0.3;
+        vfx.spawnSparks(P.x + Math.cos(a) * 60 * s, P.y - 82 * as + Math.sin(a) * 46 * s, {
+          color: i % 2 ? '#ffd600' : '#b9f6ca', count: 3, speed: 560, dir: a, spread: 0.25,
+          life: [0.2, 0.45], size: [2, 4.2], gravity: 0,
+        });
+      }
+      vfx.spawnBurst(P.x, P.y - 90 * as, '#00e676', 30, 1.3);
+      vfx.spawnSmoke(P.x, P.y - 30 * s, { count: 8, size: 18 });
+      for (let i = 0; i < 10; i++) {
+        const a = (i * TAU) / 10;
+        this.renderer.addScorch(P.x + Math.cos(a) * R * 0.78, P.y + Math.sin(a) * R * 0.78 * 0.56, 46 * s, { seed: this.nextId++ });
+      }
+      for (const p of this.projectiles) {
+        if (p.owner !== 'enemy' || p.dead) continue;
+        if (Math.hypot(p.x - P.x, p.y - (P.y - 90 * as)) <= R) {
+          p.dead = true;
+          vfx.spawnSparks(p.x, p.y, { color: '#b9f6ca', count: 4, speed: 200 });
+        }
+      }
+      for (const e of [...this.enemies]) {
+        if (e.dead || e.spawnT > 0.25) continue;
+        const dx = e.x - P.x;
+        const dy = e.y - P.y;
+        const d = Math.hypot(dx, dy);
+        if (d <= R) {
+          const l = d || 1;
+          this.hurtEnemy(e, 58 * this.heroDmg, dx / l, dy / l, { knock: 560, shock: true });
+        }
+      }
+      vfx.addShake(14, 0.45);
+      this.audio.playLatverianBlast();
+    } else if (power.heroId === 'spider') {
       P.webBoostT = 4.0;
       const R = 320 * s;
       vfx.spawnRing(P.x, P.y, { r0: 14 * s, r1: R, color: '#00e676', dur: 0.55, width: 9, flat: true });
@@ -987,7 +1106,117 @@ export class CombatGame {
       vfx.spawnRing(P.x, P.y - 60 * s, { r0: 16 * s, r1: 112 * s, color: '#e8f0ff', dur: 0.5, width: 6, flat: false });
       vfx.spawnRing(P.x, P.y, { r0: 10 * s, r1: 90 * s, color: '#00e5ff', dur: 0.4, width: 4, flat: true });
       vfx.spawnShards(P.x, P.y - 86 * s, { colors: ['#e8f0ff', '#00e5ff', '#ffffff'], count: 16, speed: 280 });
+    } else if (power.heroId === 'mordo') {
+      // TRIBUNAL SLAM — wide gold-emerald shockwave arc + 1.1s stun.
+      const as = s * CS;
+      const oy = P.y - 92 * as;
+      const ax = Number.isFinite(this.aimX) ? this.aimX : P.x + P.facing * 300;
+      const ay = Number.isFinite(this.aimY) ? this.aimY : P.y - 100;
+      const ang = Math.atan2(ay - oy, ax - P.x);
+      const R = 320 * s;
+      vfx.spawnRing(P.x, P.y, { r0: 14 * s, r1: R, color: '#ffd600', dur: 0.5, width: 10, flat: true, fill: true });
+      vfx.spawnRing(P.x, P.y, { r0: 8 * s, r1: R * 0.7, color: '#00e676', dur: 0.4, width: 5, flat: true, ink: false });
+      for (let i = -5; i <= 5; i++) {
+        const a2 = ang + i * 0.17;
+        vfx.spawnSparks(P.x + Math.cos(a2) * 70 * s, oy + Math.sin(a2) * 70 * s, {
+          color: i % 2 ? '#ffd600' : '#00e676', count: 2, speed: 560, dir: a2, spread: 0.2,
+          life: [0.2, 0.46], size: [2, 4], gravity: 0,
+        });
+      }
+      vfx.spawnSmoke(P.x, P.y - 20 * s, { count: 5, size: 15 });
+      this.renderer.addScorch(P.x, P.y, 56 * s, { seed: this.nextId++ });
+      for (const e of [...this.enemies]) {
+        if (e.dead || e.spawnT > 0.25) continue;
+        const dx = e.x - P.x;
+        const dy = e.y - P.y;
+        const d = Math.hypot(dx, dy);
+        if (d > R) continue;
+        let da = Math.atan2(dy, dx) - ang;
+        while (da > Math.PI) da -= TAU;
+        while (da < -Math.PI) da += TAU;
+        if (Math.abs(da) > 0.95) continue;
+        const l = d || 1;
+        e.stunT = Math.max(e.stunT || 0, 1.1);
+        this.hurtEnemy(e, 42 * this.heroDmg, dx / l, dy / l, { knock: 460, shock: true, color: '#ffd600' });
+      }
+      vfx.addShake(12, 0.38);
+      this.audio.playLatverianBlast();
+    } else if (power.heroId === 'wong') {
+      // SANCTUARY WARD — 3.2s projectile-eating golden aura +18 HP.
+      P.wardT = 3.2;
+      P.hp = Math.min(P.maxHp, P.hp + 18);
+      vfx.spawnRing(P.x, P.y - 60 * s, { r0: 16 * s, r1: 132 * s, color: '#ffd600', dur: 0.5, width: 7, flat: false });
+      vfx.spawnRing(P.x, P.y, { r0: 10 * s, r1: 150 * s, color: '#fff3b0', dur: 0.42, width: 4, flat: true });
+      vfx.spawnShards(P.x, P.y - 84 * s, { colors: ['#ffd600', '#fff3b0', '#ffffff'], count: 16, speed: 260 });
+      this.audio.playWardChime();
+    } else if (power.heroId === 'cap') {
+      // VIBRANIUM RICOCHET — thrown strictly along Doom's manual aim.
+      const as = s * CS;
+      const mx = P.x + P.facing * 14 * as;
+      const my = P.y - 92 * as;
+      const ax = Number.isFinite(this.aimX) ? this.aimX : P.x + P.facing * 300;
+      const ay = Number.isFinite(this.aimY) ? this.aimY : P.y - 100;
+      const aim = Math.atan2(ay - my, ax - mx);
+      const speed = 760 * this.speedScale;
+      this.projectiles.push({
+        id: this.nextId++, owner: 'player', kind: 'vibShield',
+        x: mx, y: my, vx: Math.cos(aim) * speed, vy: Math.sin(aim) * speed,
+        radius: 22 * s, damage: 46 * this.heroDmg, pierceLeft: Infinity, hitIds: new Set(),
+        life: 3.4, color: '#6fd8ff', age: 0, spin: 0, bouncesLeft: 5, weapon: 'cap',
+      });
+      vfx.spawnRing(mx, my, { r0: 8 * s, r1: 70 * s, color: '#6fd8ff', dur: 0.34, width: 5, flat: false });
+      vfx.spawnSparks(mx, my, { color: '#d6f4ff', count: 10, speed: 320, dir: aim, spread: 1.2 });
+      this.audio.playRicochet();
+    } else if (power.heroId === 'ironman') {
+      // UNIBEAM OVERDRIVE — 1.1s piercing beam, live manual aim only.
+      const as = s * CS;
+      P.overbeam = { t: 0, dur: 1.1, hitT: new Map(), angle: 0 };
+      P.recoilT = 1;
+      vfx.spawnRing(P.x, P.y - 20 * s, { r0: 14 * s, r1: 130 * s, color: '#7fe9ff', dur: 0.42, width: 6, flat: true });
+      vfx.spawnSparks(P.x + P.facing * 14 * as, P.y - 96 * as, { color: '#d6f8ff', count: 18, speed: 320 });
+      this.audio.playUnibeamBlast();
     }
+  }
+
+  /** UNIBEAM OVERDRIVE: strictly follows live manual aim, never auto-aims. */
+  updateOverbeam(dt, aimX, aimY) {
+    const P = this.player;
+    const ob = P.overbeam;
+    if (!ob) return;
+    const s = this.scale;
+    const as = s * CS;
+    const ox = P.x + P.facing * 14 * as;
+    const oy = P.y - 96 * as;
+    ob.t += dt;
+    ob.angle = Math.atan2(aimY - oy, aimX - ox);
+    const len = Math.hypot(this.w, this.h) + 180;
+    const ex = ox + Math.cos(ob.angle) * len;
+    const ey = oy + Math.sin(ob.angle) * len;
+    for (const e of [...this.enemies]) {
+      if (e.dead || e.spawnT > 0.25) continue;
+      const es = actorS(e, s);
+      const ecy = e.y - e.data.bodyOffset * es;
+      if (distPointSegment(e.x, ecy, ox, oy, ex, ey) <= 30 * s + e.data.bodyRX * es * 0.7) {
+        const last = ob.hitT.get(e.id);
+        if (last === undefined || ob.t - last >= 0.12) {
+          ob.hitT.set(e.id, ob.t);
+          this.hurtEnemy(e, 15 * this.heroDmg, Math.cos(ob.angle), Math.sin(ob.angle), { knock: 46 });
+          this.vfx.spawnSparks(e.x, ecy, { color: '#bff4ff', count: 5, speed: 280, dir: ob.angle, spread: 1.2, life: [0.1, 0.25] });
+        }
+      }
+    }
+    for (const p of this.projectiles) {
+      if (p.dead || p.owner !== 'enemy') continue;
+      if (distPointSegment(p.x, p.y, ox, oy, ex, ey) <= 34 * s) {
+        p.dead = true;
+        this.vfx.spawnSparks(p.x, p.y, { color: '#bff4ff', count: 3, speed: 180 });
+      }
+    }
+    if (Math.random() < 0.4) {
+      const d = rand(80, Math.min(len, 520)) * s;
+      this.vfx.spawnSparks(ox + Math.cos(ob.angle) * d, oy + Math.sin(ob.angle) * d, { color: '#d6f8ff', count: 1, speed: 160, gravity: 0 });
+    }
+    if (ob.t >= ob.dur) P.overbeam = null;
   }
 
   updateUltStrikes(dt) {
@@ -1111,6 +1340,7 @@ export class CombatGame {
     // Siphon Mode grants 40% damage reduction while Doom drains a hero.
     const dmg = P.siphonOn ? amount * 0.60 : amount;
     P.hp = Math.max(0, P.hp - dmg);
+    if (P.hp < P.maxHp * 0.5) this.lowHpDropped = true;
     P.invulnT = 0.35;
     P.hurtT = 0.3;
 
@@ -1143,6 +1373,8 @@ export class CombatGame {
       wave: this.wave,
       kills: this.kills,
       steals: this.steals,
+      uniqueSteals: this.stolenUnique ? this.stolenUnique.size : this.steals,
+      stolenUltsUsed: this.stolenUltsUsed || 0,
       score: this.score,
       level: P.level,
       hp: P.hp,
@@ -1159,6 +1391,14 @@ export class CombatGame {
     if (this.state !== 'playing') return;
     const P = this.player;
     const s = this.scale;
+    // Rooftop bounty: clear with 2+ stolen powers actually used.
+    const bs = this.bountyState;
+    if (bs && bs.kind === 'clearWithStolen' && !bs.done) {
+      bs.value = this.stolenUsedSet ? this.stolenUsedSet.size : 0;
+      if (bs.value >= bs.target) this.completeBounty();
+    }
+    P.overbeam = null;
+    P.wardT = 0;
     this.state = 'victory';
     P.siphonOn = false;
     P.dashT = 0;
@@ -1312,6 +1552,22 @@ export class CombatGame {
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
       if (e.slowT > 0) e.slowT = Math.max(0, e.slowT - dt);
       if (e.markT > 0) e.markT = Math.max(0, e.markT - dt);
+      if (e.hurtT > 0) e.hurtT = Math.max(0, e.hurtT - dt);
+      if (e.recoilT > 0) e.recoilT = Math.max(0, e.recoilT - dt * 7);
+      if (e.telegraphT > 0) e.telegraphT = Math.max(0, e.telegraphT - dt);
+      if (e.stunT > 0) e.stunT = Math.max(0, e.stunT - dt);
+      if (e.braceT > 0) e.braceT = Math.max(0, e.braceT - dt);
+      if (e.shieldOut > 0) e.shieldOut = Math.max(0, e.shieldOut - dt);
+
+      // Aim angle for the character art (front arm + weapon tracking).
+      const P = this.player;
+      if (P) {
+        const es0 = actorS(e, s);
+        const ps0 = actorS(P, s);
+        e.aimAngle = Math.atan2((P.y - 98 * ps0) - (e.y - 100 * es0), P.x - e.x);
+      }
+      // Sanctuary Ward: gentle regen for heroes standing inside a live dome.
+      if (e.hp < e.maxHp && this.enemyInWard(e)) e.hp = Math.min(e.maxHp, e.hp + 5 * dt);
 
       e.x += e.knockVx * dt;
       e.y += e.knockVy * dt;
@@ -1321,6 +1577,10 @@ export class CombatGame {
 
       if (e.rootT > 0) {
         e.rootT = Math.max(0, e.rootT - dt);
+        e.vx = 0;
+        e.vy = 0;
+        e.moving = 0;
+      } else if (e.stunT > 0) {
         e.vx = 0;
         e.vy = 0;
         e.moving = 0;
@@ -1413,6 +1673,10 @@ export class CombatGame {
       case 'thor': this.updateThorAI(e, dt); break;
       case 'wanda': this.updateWandaAI(e, dt); break;
       case 'reed': this.updateReedAI(e, dt); break;
+      case 'mordo': this.updateMordoAI(e, dt); break;
+      case 'wong': this.updateWongAI(e, dt); break;
+      case 'cap': this.updateCapAI(e, dt); break;
+      case 'ironman': this.updateIronManAI(e, dt); break;
       default: break;
     }
   }
@@ -1865,6 +2129,414 @@ export class CombatGame {
     }
   }
 
+  /* --------------------- Chapter 2 hero AIs ------------------------- */
+
+  /* --- BARON MORDO: diagonal vault-lunges + Binding Ring runes --- */
+
+  mordoVault(e, P) {
+    const s = this.scale;
+    const b = this.bounds;
+    const dx = P.x - e.x;
+    const dy = P.y - e.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const dirX = dx / d;
+    const dirY = dy / d;
+    const want = clamp(d + 60 * s, 170 * s, 360 * s);
+    const tx = clamp(e.x + dirX * want, b.minX, b.maxX);
+    const ty = clamp(e.y + dirY * want, b.minY, b.maxY);
+    const dist = Math.hypot(tx - e.x, ty - e.y);
+    const dur = 0.2;
+    const windup = e.phase2 ? 0.4 : 0.56;
+    e.lunge = {
+      phase: 'windup', t: 0, windup, activeDur: dur, recover: 0.5, dirX, dirY,
+      speed: Math.min(1100 * this.speedScale, Math.max(dist, 1) / dur), dist, travel: 0, sx: e.x, sy: e.y,
+    };
+    e.telegraphT = windup;
+    e.telegraphColor = '#8ff0c4';
+    this.telegraphs.push({ kind: 'mordoVault', x: e.x, y: e.y, dirX, dirY, length: dist, width: 44 * s, t: 0, dur: windup, ownerId: e.id, color: '#8ff0c4' });
+    this.audio.playBeamCharge();
+  }
+
+  updateMordoAI(e, dt) {
+    const P = this.player;
+    const s = this.scale;
+    const data = e.data;
+    if (e.lunge) {
+      const L = e.lunge;
+      if (L.phase === 'windup') {
+        L.t += dt;
+        e.vx = 0; e.vy = 0; e.moving = 0;
+        if (L.t >= L.windup) {
+          L.phase = 'active';
+          L.t = 0;
+          L.travel = 0;
+          e.lungeHit = false;
+          e.castT = 0.35;
+          this.audio.playLunge();
+        }
+      } else if (L.phase === 'active') {
+        L.t += dt;
+        const step = L.speed * dt;
+        const nx = clamp(e.x + L.dirX * step, this.bounds.minX, this.bounds.maxX);
+        const ny = clamp(e.y + L.dirY * step, this.bounds.minY, this.bounds.maxY);
+        L.travel += Math.hypot(nx - e.x, ny - e.y);
+        e.x = nx;
+        e.y = ny;
+        e.vx = L.dirX * L.speed;
+        e.vy = L.dirY * L.speed;
+        e.moving = 1;
+        e.walkPhase += dt * 24;
+        if (!e.lungeHit && Math.hypot(P.x - e.x, P.y - e.y) < 48 * s) {
+          e.lungeHit = true;
+          this.damagePlayer((e.phase2 ? 17 : 15) * this.dmgMult, e.x - L.dirX * 40, e.y - L.dirY * 40, 280);
+        }
+        if (L.t >= L.activeDur || L.travel >= L.dist || L.travel < step * 0.15) {
+          L.phase = 'recover';
+          L.t = 0;
+        }
+      } else {
+        L.t += dt;
+        e.vx = 0; e.vy = 0; e.moving = 0;
+        if (L.t >= L.recover) {
+          e.lunge = null;
+          if (e.phase2 && e.vaultLeft > 0) {
+            // Phase 2: Double Vault-Slam.
+            e.vaultLeft -= 1;
+            this.mordoVault(e, P);
+          } else {
+            e.fireT = Math.min(e.fireT > 0 ? e.fireT : 2.2, rand(1.6, 2.2));
+          }
+        }
+      }
+      return;
+    }
+
+    const dx = P.x - e.x;
+    const dy = P.y - e.y;
+    const d = Math.hypot(dx, dy) || 1;
+    e.aimAngle = Math.atan2(P.y - 96 * actorS(P, s) - (e.y - 100 * actorS(e, s)), dx);
+    if (e.castT > 0) e.castT = Math.max(0, e.castT - dt);
+
+    e.slamCd -= dt;
+    if (e.slamCd <= 0 && d < 430 * s && d > 90 * s) {
+      e.slamCd = e.phase2 ? rand(2.4, 3.0) : rand(3.2, 4.0);
+      e.vaultLeft = e.phase2 ? 1 : 0;
+      this.mordoVault(e, P);
+      return;
+    }
+
+    let mx = 0;
+    let my = 0;
+    if (d > 250 * s) { mx = dx / d; my = dy / d; }
+    else if (d < 170 * s) { mx = -dx / d; my = -dy / d; }
+    else { mx = (-dy / d) * e.orbitDir * 0.8; my = (dx / d) * e.orbitDir * 0.8; }
+    this.steerEnemy(e, mx * data.speed * this.speedScale, my * data.speed * this.speedScale, dt);
+
+    // Binding Ring throw: settles into a rune that slows Dash cooldown recharge.
+    e.fireT -= dt;
+    if (e.fireT <= 0) {
+      e.fireT = e.phase2 ? rand(2.0, 2.6) : rand(2.7, 3.5);
+      const as = actorS(e, s);
+      const sx = e.x;
+      const sy = e.y - 92 * as;
+      const aim = Math.atan2(P.y - 92 * actorS(P, s) - sy, P.x - sx);
+      const speed = 380 * this.speedScale;
+      const offs = e.phase2 ? [-0.26, 0.26] : [0];
+      for (const off of offs) {
+        this.projectiles.push({
+          id: this.nextId++, owner: 'enemy', kind: 'bindingRing',
+          x: sx, y: sy, vx: Math.cos(aim + off) * speed, vy: Math.sin(aim + off) * speed,
+          radius: 12 * s, damage: 0, life: 3, srcId: e.id, age: 0, t: 0, color: '#ffd600', ringR: 16 * s,
+        });
+      }
+      e.castT = 0.35;
+      e.recoilT = 1;
+      this.vfx.spawnSparks(sx, sy, { color: '#8ff0c4', count: 5, speed: 200, dir: aim, spread: 0.8 });
+      this.audio.playOrb();
+    }
+  }
+
+  /* --- WONG: Mandala Whip sweeps + Sanctuary Ward domes --- */
+
+  plantWard(e) {
+    const s = this.scale;
+    const P = this.player;
+    const R = (e.phase2 ? 150 : 175) * s;
+    const dur = 7.5;
+    this.zones = this.zones.filter((z) => !(z.kind === 'ward' && z.ownerId === e.id));
+    if (this.zones.length > 9) this.zones.splice(0, this.zones.length - 9);
+    const mk = (x, y, follow) => ({
+      x, y, r: R, activeR: R, t: 0, dur, kind: 'ward', ownerId: e.id, tickT: 0, seed: this.nextId++, follow,
+    });
+    if (e.phase2) {
+      // Master Wong Phase 2: twin orbiting wards.
+      const orbit = 78 * s;
+      const base = Math.atan2(P.y - e.y, P.x - e.x);
+      this.zones.push(mk(e.x + Math.cos(base) * orbit, e.y + Math.sin(base) * orbit * 0.7, { angle: base, orbit }));
+      this.zones.push(mk(e.x + Math.cos(base + Math.PI) * orbit, e.y + Math.sin(base + Math.PI) * orbit * 0.7, { angle: base + Math.PI, orbit }));
+    } else {
+      const bx = clamp((e.x + P.x) * 0.5, this.bounds.minX + 40 * s, this.bounds.maxX - 40 * s);
+      const by = clamp((e.y + P.y) * 0.5, this.bounds.minY + 40 * s, this.bounds.maxY - 40 * s);
+      this.zones.push(mk(bx, by, null));
+    }
+  }
+
+  updateWongAI(e, dt) {
+    const P = this.player;
+    const s = this.scale;
+    const data = e.data;
+    const dx = P.x - e.x;
+    const dy = P.y - e.y;
+    const d = Math.hypot(dx, dy) || 1;
+    e.aimAngle = Math.atan2(P.y - 96 * actorS(P, s) - (e.y - 100 * actorS(e, s)), dx);
+
+    // Ward lifetime + re-plant timer.
+    if (e.wardT > 0) {
+      e.wardT -= dt;
+      if (e.wardT <= 0) {
+        e.wardUp = false;
+        this.zones = this.zones.filter((z) => !(z.kind === 'ward' && z.ownerId === e.id));
+        e.wardCd = e.phase2 ? 4.5 : 6.5;
+      }
+    }
+    e.wardCd -= dt;
+    if (!e.wardUp && e.wardCd <= 0 && e.spawnT <= 0 && !e.isDecoy) {
+      e.wardUp = true;
+      e.wardFocus = e.phase2 ? 5 : 3;
+      e.wardT = 7.5;
+      e.wardCd = 99;
+      this.plantWard(e);
+      this.audio.playWardChime();
+    }
+
+    if (e.castT > 0) {
+      e.castT = Math.max(0, e.castT - dt);
+      e.vx *= Math.exp(-dt * 9);
+      e.vy *= Math.exp(-dt * 9);
+      e.moving = 0;
+      return;
+    }
+
+    let mx = 0;
+    let my = 0;
+    if (d > 300 * s) { mx = dx / d; my = dy / d; }
+    else if (d < 190 * s) { mx = -dx / d; my = -dy / d; }
+    else { mx = (-dy / d) * e.orbitDir * 0.6; my = (dx / d) * e.orbitDir * 0.6; }
+    this.steerEnemy(e, mx * data.speed * this.speedScale, my * data.speed * this.speedScale, dt);
+
+    e.fireT -= dt;
+    if (e.fireT <= 0) {
+      e.fireT = e.phase2 ? rand(1.5, 2.0) : rand(2.1, 2.8);
+      const as = actorS(e, s);
+      const ang = Math.atan2(P.y - 96 * actorS(P, s) - (e.y - 92 * as), P.x - e.x);
+      const offs = e.phase2 ? [-0.55, 0, 0.55] : [0];
+      for (const off of offs) {
+        this.telegraphs.push({
+          kind: 'wongWhip', x: e.x, y: e.y - 92 * as, angle: ang + off, radius: 280 * s,
+          arc: e.phase2 ? 0.34 : 0.72, t: 0, dur: 0.55, ownerId: e.id, color: '#ffd600',
+        });
+      }
+      e.castT = 0.55;
+      e.recoilT = 1;
+      e.telegraphT = 0.5;
+      e.telegraphColor = '#ffd600';
+      this.audio.playWardChime();
+    }
+  }
+
+  /* --- CAPTAIN AMERICA: Vibranium shield ricochets + Shield Brace --- */
+
+  updateCapAI(e, dt) {
+    const P = this.player;
+    const s = this.scale;
+    const data = e.data;
+    const dx = P.x - e.x;
+    const dy = P.y - e.y;
+    const d = Math.hypot(dx, dy) || 1;
+    e.aimAngle = Math.atan2(P.y - 96 * actorS(P, s) - (e.y - 100 * actorS(e, s)), dx);
+    if (e.castT > 0) e.castT = Math.max(0, e.castT - dt);
+
+    // Telegraph + Shield Brace: blocks frontal primary bolts.
+    e.braceCd -= dt;
+    if (e.braceT <= 0 && e.braceCd <= 0 && d < 480 * s && e.spawnT <= 0) {
+      e.braceT = e.phase2 ? 1.25 : 1.5;
+      e.braceCd = e.phase2 ? rand(3.0, 3.9) : rand(4.6, 6.0);
+      e.telegraphT = 0.4;
+      e.telegraphColor = '#9fe4ff';
+      e.castT = 0.35;
+      this.audio.playShieldClang(0.3);
+    }
+
+    if (e.braceT <= 0) {
+      let mx = 0;
+      let my = 0;
+      const want = 250 * s;
+      if (d > want + 50 * s) { mx = dx / d; my = dy / d; }
+      else if (d < want - 50 * s) { mx = -dx / d; my = -dy / d; }
+      else { mx = (-dy / d) * e.orbitDir * 0.85; my = (dx / d) * e.orbitDir * 0.85; }
+      this.steerEnemy(e, mx * data.speed * this.speedScale, my * data.speed * this.speedScale, dt);
+    } else {
+      e.vx *= Math.exp(-dt * 10);
+      e.vy *= Math.exp(-dt * 10);
+      e.moving = 0;
+    }
+
+    // Shield throw: ricochets off arena borders, then returns to Cap.
+    e.shieldCd -= dt;
+    if (e.shieldCd <= 0 && e.shieldOut <= 0 && e.spawnT <= 0 && e.braceT <= 0.3) {
+      e.shieldCd = e.phase2 ? rand(1.5, 2.1) : rand(3.4, 4.6);
+      e.shieldOut = 2.4;
+      e.castT = 0.3;
+      e.recoilT = 1;
+      const as = actorS(e, s);
+      const sx = e.x;
+      const sy = e.y - 94 * as;
+      const aim = Math.atan2(P.y - 94 * actorS(P, s) - sy, P.x - sx);
+      const speed = 560 * this.speedScale;
+      const offs = e.phase2 ? [-0.24, 0.24] : [0];
+      for (const off of offs) {
+        this.projectiles.push({
+          id: this.nextId++, owner: 'enemy', kind: 'shield',
+          x: sx, y: sy, vx: Math.cos(aim + off) * speed, vy: Math.sin(aim + off) * speed,
+          radius: 20 * s, damage: (e.phase2 ? 15 : 13) * this.dmgMult, life: 4.2,
+          srcId: e.id, age: 0, t: 0, spin: 0, bouncesLeft: e.phase2 ? 3 : 2, returning: false, color: '#6fd8ff',
+        });
+      }
+      this.vfx.spawnSparks(sx, sy, { color: '#bfefff', count: 6, speed: 240, dir: aim, spread: 0.8 });
+      this.audio.playRicochet();
+    }
+  }
+
+  /* --- IRON MAN: Repulsors, telegraphed missiles, charged Unibeam --- */
+
+  updateIronManAI(e, dt) {
+    const P = this.player;
+    const s = this.scale;
+    const data = e.data;
+    const as = actorS(e, s);
+    const ps = actorS(P, s);
+    const dx = P.x - e.x;
+    const dy = P.y - e.y;
+    const d = Math.hypot(dx, dy) || 1;
+    e.aimAngle = Math.atan2(P.y - 96 * ps - (e.y - 100 * as), dx);
+
+    if (e.castT > 0) e.castT = Math.max(0, e.castT - dt);
+
+    // Unibeam: 0.85s sightline warning, then a blazing cyan-white beam.
+    // Phase 2 (Stark Protocol Apex) fires a dual-angle Twin Unibeam.
+    if (e.beam) {
+      const bm = e.beam;
+      bm.t += dt;
+      e.vx = 0; e.vy = 0; e.moving = 0;
+      const sy = e.y - 104 * as;
+      if (bm.t <= bm.teleDur - 0.06) bm.angle = Math.atan2(P.y - 98 * ps - sy, P.x - e.x);
+      e.castT = Math.max(0, bm.teleDur - bm.t);
+      if (!bm.fired && bm.t >= bm.teleDur) {
+        bm.fired = true;
+        this.audio.playUnibeamBlast();
+        this.vfx.spawnRing(e.x, sy, { r0: 10 * s, r1: 96 * s, color: '#7fe9ff', dur: 0.32, width: 6, flat: false, ink: false });
+        this.vfx.addShake(8, 0.25);
+      }
+      if (bm.fired && bm.t <= bm.teleDur + bm.activeDur) {
+        const angs = bm.spread ? [bm.angle - bm.spread, bm.angle + bm.spread] : [bm.angle];
+        const len = Math.hypot(this.w, this.h) + 140;
+        const bodyY = P.y - 104 * ps;
+        for (const a of angs) {
+          const ex = e.x + Math.cos(a) * len;
+          const ey = sy + Math.sin(a) * len;
+          if (distPointSegment(P.x, bodyY, e.x, sy, ex, ey) <= (e.phase2 ? 26 : 22) * s) {
+            this.damagePlayer((e.phase2 ? 26 : 22) * this.dmgMult, e.x, sy, 240);
+            break;
+          }
+        }
+      }
+      if (bm.t >= bm.teleDur + bm.activeDur) {
+        e.beam = null;
+        e.fireT = e.phase2 ? rand(2.0, 2.6) : rand(2.8, 3.6);
+      }
+      return;
+    }
+
+    // Hovering artillery orbit.
+    e.orbitAngle += e.orbitDir * (0.35 + (e.phase2 ? 0.2 : 0)) * dt;
+    const R = (300 + 24 * Math.sin(e.age * 0.9 + e.phase)) * s;
+    const tx = clamp(P.x + Math.cos(e.orbitAngle) * R, this.bounds.minX, this.bounds.maxX);
+    const ty = clamp(P.y + Math.sin(e.orbitAngle) * R * 0.78, this.bounds.minY, this.bounds.maxY);
+    const mx = tx - e.x;
+    const my = ty - e.y;
+    const ml = Math.hypot(mx, my) || 1;
+    this.steerEnemy(e, (mx / ml) * data.speed * this.speedScale, (my / ml) * data.speed * this.speedScale, dt);
+
+    // Alternating twin repulsor bolts.
+    e.fireT -= dt;
+    if (e.fireT <= 0) {
+      e.fireT = e.phase2 ? rand(1.1, 1.5) : rand(1.65, 2.25);
+      const sy = e.y - 96 * as;
+      const hmx = e.x + e.facing * 22 * as;
+      const aim = Math.atan2(P.y - 96 * ps - sy, P.x - hmx);
+      const speed = 440 * this.speedScale;
+      const offs = e.phase2 ? [-0.16, 0, 0.16] : [-0.09, 0.09];
+      for (const off of offs) {
+        this.projectiles.push({
+          id: this.nextId++, owner: 'enemy', kind: 'repulsor',
+          x: hmx, y: sy, vx: Math.cos(aim + off) * speed, vy: Math.sin(aim + off) * speed,
+          radius: 9 * s, damage: (e.isBoss ? 11 : 9) * this.dmgMult, life: 3.2,
+          color: e.phase2 ? '#ffb347' : '#7fe9ff', srcId: e.id, age: 0,
+        });
+      }
+      e.recoilT = 1;
+      e.castT = 0.2;
+      this.vfx.spawnSparks(hmx, sy, { color: '#bff4ff', count: 4, speed: 220, dir: aim, spread: 0.6 });
+      this.audio.playOrb();
+    }
+
+    // Telegraphed Micro-Missile impact circles (stamp scorch decals).
+    e.missileCd -= dt;
+    if (e.missileCd <= 0 && e.spawnT <= 0) {
+      e.missileCd = e.phase2 ? rand(2.6, 3.4) : rand(3.6, 4.8);
+      const n = e.phase2 ? 6 : 3;
+      const base = Math.atan2(P.y - e.y, P.x - e.x);
+      for (let i = 0; i < n; i++) {
+        let px;
+        let py;
+        if (!e.phase2 && i === 0) {
+          px = clamp(P.x + P.vx * 0.22, this.bounds.minX, this.bounds.maxX);
+          py = clamp(P.y + P.vy * 0.22, this.bounds.minY, this.bounds.maxY);
+        } else if (e.phase2) {
+          // Concentric salvo: inner ring of 6 around Doom, then staggered outer.
+          const ang = base + i * TAU / n;
+          const rr = (i % 2 === 0 ? 70 : 148) * s;
+          px = clamp(P.x + Math.cos(ang) * rr, this.bounds.minX, this.bounds.maxX);
+          py = clamp(P.y + Math.sin(ang) * rr * 0.8, this.bounds.minY, this.bounds.maxY);
+        } else {
+          const ang = base + (i - 1) * 0.42;
+          px = clamp(P.x + Math.cos(ang) * 120 * s, this.bounds.minX, this.bounds.maxX);
+          py = clamp(P.y + Math.sin(ang) * 96 * s, this.bounds.minY, this.bounds.maxY);
+        }
+        this.telegraphs.push({
+          kind: 'missile', x: px, y: py, radius: (e.phase2 ? 72 : 84) * s, t: 0, dur: 0.95 + i * 0.04,
+          ownerId: e.id, color: '#ff5a3c',
+        });
+      }
+      this.audio.playBeamCharge();
+    }
+
+    // Charged Unibeam.
+    e.unibeamCd -= dt;
+    if (e.unibeamCd <= 0 && e.spawnT <= 0) {
+      e.unibeamCd = e.phase2 ? rand(4.4, 5.4) : rand(6.2, 7.8);
+      const sy = e.y - 104 * as;
+      const angle = Math.atan2(P.y - 98 * ps - sy, P.x - e.x);
+      e.beam = {
+        t: 0, teleDur: 0.85, activeDur: e.phase2 ? 0.6 : 0.5, angle, fired: false, hit: false,
+        kind: 'unibeam', spread: e.phase2 ? 0.24 : 0, color: e.phase2 ? '#ffb347' : '#7fe9ff',
+      };
+      e.telegraphT = 0.85;
+      e.telegraphColor = '#7fe9ff';
+      this.audio.playUnibeamCharge();
+    }
+  }
+
   /* ------------------------------ telegraphs -------------------------- */
 
   updateTelegraphs(dt) {
@@ -1878,6 +2550,8 @@ export class CombatGame {
         else if (tg.kind === 'reedSlam') this.resolveReedSlam(tg);
         else if (tg.kind === 'hexZone') this.spawnHexZone(tg);
         else if (tg.kind === 'hexOrbs') this.resolveHexOrbs(tg);
+        else if (tg.kind === 'wongWhip') this.resolveWongWhip(tg);
+        else if (tg.kind === 'missile') this.resolveMissile(tg);
       }
     }
     this.telegraphs = this.telegraphs.filter((tg) => !tg.done);
@@ -1899,6 +2573,46 @@ export class CombatGame {
     }
   }
 
+  resolveWongWhip(tg) {
+    const s = this.scale;
+    const P = this.player;
+    const vfx = this.vfx;
+    const as = actorS(P, s);
+    const dx = P.x - tg.x;
+    const dy = (P.y - 90 * as) - tg.y;
+    const d = Math.hypot(dx, dy);
+    // Golden sweeping arc VFX.
+    for (let i = -2; i <= 2; i++) {
+      const a2 = tg.angle + i * (tg.arc * 0.42);
+      vfx.spawnSparks(tg.x + Math.cos(a2) * tg.radius * 0.55, tg.y + Math.sin(a2) * tg.radius * 0.55, {
+        color: '#ffd600', count: 2, speed: 300, dir: a2, spread: 0.3, life: [0.14, 0.3], gravity: 0,
+      });
+    }
+    if (d > 0 && d <= tg.radius) {
+      let da = Math.atan2(dy, dx) - tg.angle;
+      while (da > Math.PI) da -= TAU;
+      while (da < -Math.PI) da += TAU;
+      if (Math.abs(da) <= tg.arc) {
+        this.damagePlayer(15 * this.dmgMult, tg.x, tg.y, 220);
+      }
+    }
+  }
+
+  resolveMissile(tg) {
+    const s = this.scale;
+    const vfx = this.vfx;
+    vfx.spawnRing(tg.x, tg.y, { r0: 12 * s, r1: tg.radius * 1.15, color: '#ff5a3c', dur: 0.42, width: 9, flat: true, fill: true });
+    vfx.spawnRing(tg.x, tg.y, { r0: 8 * s, r1: tg.radius * 0.7, color: '#ffd08a', dur: 0.32, width: 4, flat: true, ink: false });
+    vfx.spawnBurst(tg.x, tg.y - 20 * s, '#ff5a3c', 16, 1.1);
+    vfx.spawnSmoke(tg.x, tg.y - 16 * s, { count: 4, size: 13 });
+    this.renderer.addScorch(tg.x, tg.y, 50 * s, { seed: this.nextId++ });
+    vfx.addShake(7, 0.26);
+    this.audio.playKill();
+    if (Math.hypot(this.player.x - tg.x, this.player.y - tg.y) <= tg.radius) {
+      this.damagePlayer(16 * this.dmgMult, tg.x, tg.y, 260);
+    }
+  }
+
   spawnHexZone(tg) {
     const owner = this.enemies.find((e) => e.id === tg.ownerId && !e.dead);
     if (!owner) return;
@@ -1914,11 +2628,24 @@ export class CombatGame {
     const s = this.scale;
     for (const z of this.zones) {
       z.t += dt;
-      // Expand in, hold, then shrink away.
+      // Orbiting wards (Master Wong Phase 2) follow their caster.
+      if (z.follow) {
+        const owner = this.enemies.find((e) => e.id === z.ownerId && !e.dead);
+        if (owner) {
+          const a = z.follow.angle + this.time * 0.9;
+          z.x = owner.x + Math.cos(a) * z.follow.orbit;
+          z.y = owner.y + Math.sin(a) * z.follow.orbit * 0.6;
+        }
+      }
+      // Expand in, hold, then shrink away (wards stay large until they expire).
       let k = 1;
-      if (z.t < 0.3) k = z.t / 0.3;
+      if (z.kind === 'ward') k = Math.min(1, z.t / 0.3) * Math.min(1, Math.max(0.2, (z.dur - z.t) / 0.5));
+      else if (z.t < 0.3) k = z.t / 0.3;
       else if (z.t > z.dur - 0.7) k = Math.max(0, (z.dur - z.t) / 0.7);
-      z.activeR = z.r * (0.55 + 0.45 * k);
+      if (z.kind === 'ward') z.activeR = z.r * (0.35 + 0.65 * Math.min(1, k));
+      else z.activeR = z.r * (0.55 + 0.45 * k);
+      // Wards and Binding-Rune zones do not hurt Doom; they alter hero/dash rules.
+      if (z.kind === 'ward' || z.kind === 'dashSlow') continue;
       if (k <= 0.05) continue;
       z.tickT -= dt;
       if (z.tickT <= 0) {
@@ -1980,7 +2707,14 @@ export class CombatGame {
     const vfx = this.vfx;
     const col = e.data.color;
     e.phase2 = true;
-    if (this.callbacks.onBanner) this.callbacks.onBanner('SECOND WIND!', `${e.name} // PHASE 2`, { boss: true });
+    const isOver = e.type === 'ironman';
+    const title = isOver ? 'OVERDRIVE PROTOCOL!' : 'SECOND WIND!';
+    e.phase2Tag = isOver ? 'PHASE 2 // OVERDRIVE PROTOCOL' : 'PHASE 2 // SECOND WIND';
+    if (this.callbacks.onBanner) this.callbacks.onBanner(title, `${e.name} // PHASE 2`, { boss: true });
+    vfx.spawnWord('PHASE 2!', {
+      x: e.x, y: Math.max(150 * vfx.uiScale, e.y - 240 * s),
+      color: '#ff4d6d', size: 54 * vfx.uiScale,
+    });
     vfx.hitStop(60);
     vfx.flashScreen(col, 0.3, 0.4);
     vfx.addShake(13, 0.5);
@@ -1996,6 +2730,10 @@ export class CombatGame {
     else if (e.type === 'reed') { e.slamCd = 0.7; e.fireT = 0.8; }
     else if (e.type === 'thor') e.fireT = 0.5;
     else if (e.type === 'wanda') { e.pulseCd = 0.8; e.zoneCd = 1.2; }
+    else if (e.type === 'mordo') { e.vaultLeft = 2; e.fireT = 0.5; }
+    else if (e.type === 'wong') { e.wardUp = false; e.wardCd = 0.35; e.fireT = 0.6; e.castT = 0; }
+    else if (e.type === 'cap') { e.shieldCd = 0.45; e.braceCd = 0.7; }
+    else if (e.type === 'ironman') { e.fireT = 0.65; e.missileCd = 0.75; }
   }
 
   spawnMirrorDecoys(e) {
@@ -2064,7 +2802,7 @@ export class CombatGame {
     p.vx = (dx / l) * speed;
     p.vy = (dy / l) * speed;
     p.owner = 'player';
-    p.kind = p.kind === 'orb' ? 'orb' : 'web';
+    p.kind = (p.kind === 'orb' || p.kind === 'repulsor' || p.kind === 'shield') ? 'orb' : 'web';
     p.damage = (p.kind === 'orb' ? 18 : 12) * this.heroDmg;
     p.life = 2.2;
     p.color = p.kind === 'orb' ? '#e8f0ff' : '#00e5ff';
@@ -2104,6 +2842,43 @@ export class CombatGame {
     return true;
   }
 
+  /** Mordo's Binding Ring settles into a 5s Dash-recharge rune zone. */
+  settleBindingRing(p) {
+    if (p.settled) return;
+    p.settled = true;
+    const s = this.scale;
+    const x = clamp(p.x, this.bounds.minX + 20 * s, this.bounds.maxX - 20 * s);
+    const y = clamp(p.y, this.bounds.minY + 20 * s, this.bounds.maxY - 20 * s);
+    if (this.zones.length > 9) this.zones.splice(0, this.zones.length - 9);
+    this.zones.push({ x, y, r: 118 * s, t: 0, dur: 5.0, kind: 'dashSlow', ownerId: p.srcId, tickT: 0, seed: this.nextId++ });
+    this.vfx.spawnRing(x, y, { r0: 14 * s, r1: 118 * s, color: '#ffd600', dur: 0.44, width: 6, flat: true });
+    this.vfx.spawnRing(x, y, { r0: 8 * s, r1: 82 * s, color: '#8ff0c4', dur: 0.34, width: 3, flat: true, ink: false });
+    this.vfx.spawnSparks(x, y, { color: '#ffd600', count: 8, speed: 220, gravity: 0 });
+    this.audio.playWardChime();
+  }
+
+  /** Captain America's Shield Brace blocks frontal primary bolts (flank or dash past). */
+  tryCapBlock(e, p) {
+    if (e.type !== 'cap' || e.braceT <= 0) return false;
+    const s = this.scale;
+    const ecx = e.x;
+    const ecy = e.y - 98 * actorS(e, s);
+    const vx = p.x - ecx;
+    const vy = p.y - ecy;
+    const l = Math.hypot(vx, vy) || 1;
+    const dot = (vx / l) * Math.cos(e.aimAngle || 0) + (vy / l) * Math.sin(e.aimAngle || 0);
+    if (dot < 0.3) return false;
+    p.dead = true;
+    this.vfx.spawnSparks(p.x, p.y, { color: '#d6f4ff', count: 9, speed: 300, dir: Math.atan2(-p.vy, -p.vx), spread: 1.5 });
+    this.vfx.spawnRing(p.x, p.y, { r0: 4 * s, r1: 40 * s, color: '#6fd8ff', dur: 0.22, width: 3, flat: false, ink: false });
+    this.audio.playShieldClang(0.7);
+    if (this.time - (this.lastDeflectWordT || -9) > 0.6) {
+      this.lastDeflectWordT = this.time;
+      this.vfx.spawnWord('DEFLECTED!', { x: e.x, y: Math.max(150, e.y - 200 * s), color: '#6fd8ff', size: 42 * this.vfx.uiScale, life: 0.75 });
+    }
+    return true;
+  }
+
   updateProjectiles(dt) {
     const P = this.player;
     const s = this.scale;
@@ -2134,10 +2909,68 @@ export class CombatGame {
 
     // Move.
     for (const p of this.projectiles) {
-      if (p.dead || p.kind === 'hammer') continue;
+      if (p.dead) continue;
+      if (p.kind === 'hammer') continue;
+
+      // Ricocheting shields (Cap's vibranium shield + Doom's stolen throw).
+      if (p.kind === 'shield' || p.kind === 'vibShield') {
+        p.spin = (p.spin || 0) + dt * 16;
+        p.life -= dt;
+        let nx = p.x + p.vx * dt;
+        let ny = p.y + p.vy * dt;
+        const bb = this.bounds;
+        let bounced = false;
+        if (nx < bb.minX + p.radius) { nx = bb.minX + p.radius; p.vx = Math.abs(p.vx); bounced = true; }
+        else if (nx > bb.maxX - p.radius) { nx = bb.maxX - p.radius; p.vx = -Math.abs(p.vx); bounced = true; }
+        if (ny < bb.minY + p.radius) { ny = bb.minY + p.radius; p.vy = Math.abs(p.vy); bounced = true; }
+        else if (ny > bb.maxY - p.radius) { ny = bb.maxY - p.radius; p.vy = -Math.abs(p.vy); bounced = true; }
+        p.x = nx;
+        p.y = ny;
+        if (bounced) {
+          this.vfx.spawnSparks(p.x, p.y, { color: p.kind === 'vibShield' ? '#bfefff' : '#9fe4ff', count: 7, speed: 260 });
+          this.vfx.spawnRing(p.x, p.y, { r0: 4 * s, r1: 36 * s, color: '#9fe4ff', dur: 0.22, width: 3, flat: false, ink: false });
+          this.audio.playRicochet();
+          p.bouncesLeft -= 1;
+          if (p.kind === 'vibShield') {
+            this.vfx.spawnWord('RICOCHET!', { x: p.x, y: Math.max(150, p.y - 40 * s), color: '#6fd8ff', size: 40 * this.vfx.uiScale, life: 0.6 });
+            if (p.bouncesLeft <= 0) { p.dead = true; continue; }
+          } else if (!p.returning && p.bouncesLeft <= 0) {
+            p.returning = true;
+          }
+        }
+        if (p.kind === 'shield' && p.returning) {
+          const owner = this.enemies.find((en) => en.id === p.srcId && !en.dead);
+          if (!owner) { p.dead = true; continue; }
+          const tx = owner.x;
+          const ty = owner.y - 94 * actorS(owner, s);
+          const ddx = tx - p.x;
+          const ddy = ty - p.y;
+          const dl = Math.hypot(ddx, ddy) || 1;
+          const hs = 760 * this.speedScale;
+          p.vx += ((ddx / dl) * hs - p.vx) * Math.min(1, dt * 10);
+          p.vy += ((ddy / dl) * hs - p.vy) * Math.min(1, dt * 10);
+          if (dl < 42 * s) p.dead = true;
+        }
+        if (p.life <= 0) p.dead = true;
+        continue;
+      }
+
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.life -= dt;
+
+      // Mordo's Binding Ring flies out, then settles into a Dash-recharge rune.
+      if (p.kind === 'bindingRing') {
+        p.t = (p.t || 0) + dt;
+        const bb = this.bounds;
+        const hitEdge = p.x < bb.minX + 8 || p.x > bb.maxX - 8 || p.y < bb.minY + 8 || p.y > bb.maxY - 8;
+        if (p.t >= 0.62 || hitEdge || p.life <= 0) {
+          p.dead = true;
+          this.settleBindingRing(p);
+        }
+        continue;
+      }
+
       if (p.life <= 0 || p.x < -90 || p.x > w + 90 || p.y < -120 || p.y > h + 110) p.dead = true;
     }
 
@@ -2191,6 +3024,9 @@ export class CombatGame {
         if (!ellipseHit(ecx, ecy, e.data.bodyRX * es, e.data.bodyRY * es, p.x, p.y, p.radius)) continue;
 
         if (e.type === 'reed' && this.tryReedDeflect(e, p)) break;
+        if (e.type === 'cap' && e.braceT > 0 && p.kind !== 'disc' && p.kind !== 'vibShield') {
+          if (this.tryCapBlock(e, p)) break;
+        }
 
         p.hitIds.add(e.id);
         const sp = Math.hypot(p.vx, p.vy) || 1;
@@ -2201,6 +3037,15 @@ export class CombatGame {
           life: [0.1, 0.26], size: [1.4, 2.6], gravity: 100,
         });
         this.hurtEnemy(e, p.damage, dx, dy, { knock: p.kind === 'disc' ? 150 : 70 });
+
+        // VIBRANIUM RICOCHET: each enemy hit spends one of the 5 ricochets.
+        if (p.kind === 'vibShield') {
+          p.bouncesLeft -= 1;
+          this.vfx.spawnRing(p.x, p.y, { r0: 6 * s, r1: 58 * s, color: '#6fd8ff', dur: 0.24, width: 4, flat: false, ink: false });
+          this.vfx.spawnWord('RICOCHET!', { x: p.x, y: Math.max(150, p.y - 46 * s), color: '#6fd8ff', size: 40 * this.vfx.uiScale, life: 0.6 });
+          this.audio.playRicochet();
+          if (p.bouncesLeft <= 0) { p.dead = true; break; }
+        }
 
         // Coven Witch hex bolts slow and mark heroes, opening them up to Siphon.
         if (p.kind === 'hexBolt' && !e.dead) {
@@ -2223,6 +3068,19 @@ export class CombatGame {
       if (p.dead || p.owner !== 'enemy') continue;
       const ps = actorS(P, s);
       const bodyCy = P.y - BODY.doom.offset * ps;
+      if (p.kind === 'bindingRing') continue;
+
+      // SANCTUARY WARD: Doom's golden aura deletes incoming projectiles.
+      if (P.wardT > 0 && Math.hypot(p.x - P.x, p.y - bodyCy) <= 116 * s + p.radius) {
+        p.dead = true;
+        this.vfx.spawnSparks(p.x, p.y, { color: '#ffe57f', count: 6, speed: 240 });
+        this.audio.playWardChime(0.4);
+        if (this.time - (this.lastWardWordT || -9) > 0.7) {
+          this.lastWardWordT = this.time;
+          this.vfx.spawnWord('DEFLECTED!', { x: P.x, y: Math.max(150, P.y - 210 * s), color: '#ffd600', size: 42 * this.vfx.uiScale, life: 0.7 });
+        }
+        continue;
+      }
 
       if (P.dashT > 0) {
         // Close dash dodge: show the comic word once per close call.
@@ -2269,12 +3127,50 @@ export class CombatGame {
     this.zones = this.zones.filter((z) => z.ownerId !== ownerId);
   }
 
+  /** True when a hero stands inside a live Sanctuary Ward dome. */
+  enemyInWard(e) {
+    for (const z of this.zones) {
+      if (z.kind !== 'ward') continue;
+      const owner = this.enemies.find((en) => en.id === z.ownerId && !en.dead);
+      if (!owner) continue;
+      const r = z.activeR || z.r;
+      if (Math.hypot(e.x - z.x, (e.y - z.y) / 0.72) <= r) return true;
+    }
+    return false;
+  }
+
+  /** Doom breaks Wong's focus: the gold ward shatters and the pop-up fires. */
+  breakWard(e) {
+    const s = this.scale;
+    e.wardUp = false;
+    e.wardFocus = 0;
+    e.wardT = 0;
+    e.wardCd = 6;
+    this.zones = this.zones.filter((z) => !(z.kind === 'ward' && z.ownerId === e.id));
+    this.vfx.spawnWord('WARD BROKEN!', {
+      x: e.x, y: Math.max(150 * this.vfx.uiScale, e.y - 216 * s),
+      color: '#ffd600', size: 48 * this.vfx.uiScale,
+    });
+    this.vfx.spawnRing(e.x, e.y, { r0: 20 * s, r1: 190 * s, color: '#ffd600', dur: 0.42, width: 7, flat: true });
+    this.vfx.spawnShards(e.x, e.y - 86 * s, { colors: ['#ffd600', '#fff3b0', '#ffffff'], count: 14, speed: 300 });
+    this.audio.playWardChime();
+  }
+
   hurtEnemy(e, amount, dx = 0, dy = 0, opts = {}) {
     if (!e || e.dead || e.spawnT > 0.25 || this.state === 'gameover') return false;
     const s = this.scale;
     const data = e.data;
+    // Sanctuary Ward: heroes inside a friendly gold dome take ~30% less damage.
+    if (this.enemyInWard(e)) amount *= 0.7;
+    // Breaking Wong's focus collapses the ward and cancels his regeneration.
+    if (e.type === 'wong' && e.wardUp) {
+      e.wardFocus = (e.wardFocus || 0) - 1;
+      if (e.wardFocus <= 0) this.breakWard(e);
+    }
     e.hp -= amount;
     e.hitFlash = 2 / 60; // pure white for two frames
+    e.hurtT = 0.18;
+    e.recoilT = 1;
     if (e.isBoss && !e.phase2 && e.hp > 0 && e.hp <= e.maxHp * 0.5) this.enterBossPhase2(e);
     const knock = opts.knock === undefined ? 90 : opts.knock;
     e.knockVx += dx * knock;
@@ -2311,6 +3207,8 @@ export class CombatGame {
 
     const killedTile = this.tileAt(e.x, e.y);
     if (killedTile) this.bumpBounty('tileKills', 1);
+    this.bumpBounty('kills12', 1);
+    if (!this.lowHpDropped) this.bumpBounty('noLowHp', 1);
     if (e.isBoss) this.handleBossDeath(e);
     if (killedTile && killedTile.type === 'cursed' && !opts.detonated) {
       // Volatile Cursed Tile: heroes defeated inside detonate after a short fuse.

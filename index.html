@@ -85,8 +85,8 @@
           <div class="comic-panel tile tile--ult" id="slotUlt">
             <span class="tile__sweep" aria-hidden="true"></span>
             <div class="tile__in">
-              <div class="tile__top"><kbd>Q/RMB</kbd><span class="tile__state" id="ultState">EMPTY</span></div>
-              <strong class="tile__name" id="ultName">ULTIMATE</strong>
+              <div class="tile__top"><kbd>Q/RMB</kbd><span class="tile__state" id="ultState">READY</span></div>
+              <strong class="tile__name" id="ultName">BLAST</strong>
               <div class="tile__bar"><i id="ultFill"></i></div>
             </div>
           </div>
@@ -169,6 +169,8 @@
         <p class="defeat__eyebrow" id="resultEyebrow">STAGE 01 // MIDTOWN NYC</p>
         <h2 class="defeat__title" id="resultTitle">VICTORY</h2>
         <div class="result__stars" id="resultStars" aria-label="Stars earned">☆☆☆</div>
+        <div class="result__mult" id="rsStarMult" hidden></div>
+        <div class="result__break" id="rsStarsBreak" aria-label="How stars were earned"></div>
         <div class="defeat__stats">
           <div><span>KILLS</span><b id="rsKills">0</b></div>
           <div><span>STEALS</span><b id="rsSteals">0</b></div>
@@ -263,6 +265,7 @@
             </div>
             <div class="armory__wallet"><span>BALANCE</span><b id="armoryShards">0</b><i>NS</i></div>
           </header>
+          <div id="armoryTierBanner" class="armory__tier is-locked">PHASE II LOCKED — CLEAR NODE 6 TO UNLOCK</div>
           <div id="armoryGrid" class="armory__grid"></div>
         </div>
       </div>

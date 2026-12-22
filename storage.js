@@ -64,7 +64,7 @@ export function sanitizeProfile(raw, key, displayName) {
   base.displayName = cleanUsername(raw.displayName) || displayName || key;
   base.lastPlayed = Number.isFinite(raw.lastPlayed) ? raw.lastPlayed : 0;
   base.nornShards = int(raw.nornShards, 0, 9999999, 0);
-  base.highestUnlockedNode = int(raw.highestUnlockedNode, 1, 6, 1);
+  base.highestUnlockedNode = int(raw.highestUnlockedNode, 1, 12, 1);
 
   if (raw.clearedNodes && typeof raw.clearedNodes === 'object') {
     for (const [id, rec] of Object.entries(raw.clearedNodes)) {
@@ -80,11 +80,20 @@ export function sanitizeProfile(raw, key, displayName) {
   }
 
   const u = raw.upgrades && typeof raw.upgrades === 'object' ? raw.upgrades : {};
-  base.upgrades.hpRank = int(u.hpRank, 0, 6, 0);
-  base.upgrades.damageRank = int(u.damageRank, 0, 6, 0);
-  base.upgrades.siphonRank = int(u.siphonRank, 0, 5, 0);
-  base.upgrades.speedRank = int(u.speedRank, 0, 4, 0);
-  base.upgrades.dashRank = int(u.dashRank, 0, 4, 0);
+  // Chapter 2 Armory Tier II caps: HP 8, DMG 8, Siphon 7, Speed 5, Dash 5.
+  base.upgrades.hpRank = int(u.hpRank, 0, 8, 0);
+  base.upgrades.damageRank = int(u.damageRank, 0, 8, 0);
+  base.upgrades.siphonRank = int(u.siphonRank, 0, 7, 0);
+  base.upgrades.speedRank = int(u.speedRank, 0, 5, 0);
+  base.upgrades.dashRank = int(u.dashRank, 0, 5, 0);
+
+  // SAVE MIGRATION: clearing Node 6 unlocks Node 7 (Chapter 2) and
+  // Armory Tier II, even on profiles saved before Chapter 2 existed.
+  const node6Cleared = !!base.clearedNodes['6'];
+  if (node6Cleared && base.highestUnlockedNode < 7) base.highestUnlockedNode = 7;
+  const tier2Rank = base.upgrades.hpRank > 6 || base.upgrades.damageRank > 6
+    || base.upgrades.siphonRank > 5 || base.upgrades.speedRank > 4 || base.upgrades.dashRank > 4;
+  if (tier2Rank && base.highestUnlockedNode < 7) base.highestUnlockedNode = 7;
 
   const ua = raw.unlockedAllies && typeof raw.unlockedAllies === 'object' ? raw.unlockedAllies : {};
   base.unlockedAllies.doombot = bool(ua.doombot);

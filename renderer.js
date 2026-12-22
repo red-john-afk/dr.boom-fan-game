@@ -66,6 +66,13 @@ const BIOMES = {
   baxter:    { bg: ['#0d1620', '#111b28', '#0a121b'], pattern: 'hex',      seal: 'hexseal', sealTint: '#9fd8ff', details: ['arcs'] },
   asgard:    { bg: ['#0f1720', '#121c26', '#0b1219'], pattern: 'stone',    seal: 'rune',    sealTint: '#00e5ff', details: ['mist'] },
   westview:  { bg: ['#120a15', '#180c1b', '#0c0610'], pattern: 'hex',      seal: 'cracks',  sealTint: '#ff1744', details: ['hexGlow'] },
+  // ---- Chapter 2: Kamar-Taj & Avengers Tower ----
+  kamartaj:  { bg: ['#1a1611', '#1d1913', '#100d0a'], pattern: 'slabs', seal: 'mandala', sealTint: '#ffb300', details: ['brassGrates', 'amberWash'], slabs: ['#241f18', '#2a241b', '#1f1a14', '#2d261c', '#221c15', '#272119'], grout: '#0d0b08', rot: -0.2, size: 7.4 },
+  mirror:    { bg: ['#101425', '#13182b', '#0b0e1a'], pattern: 'slabs', seal: 'none', sealTint: '#9fd8ff', details: ['glassFolds'], slabs: ['#1b2238', '#1f2740', '#171d31', '#232b46', '#191f35', '#1d2439'], grout: '#080b14', rot: 0.12, size: 8.6 },
+  vault:     { bg: ['#0f1412', '#121815', '#090d0b'], pattern: 'slabs', seal: 'mandala', sealTint: '#6fe0b0', details: ['vaultAlcoves', 'jadeMosaic'], slabs: ['#1a211d', '#1f2823', '#151b17', '#242e28', '#181e1a', '#1c2420'], grout: '#070a08', rot: -0.1, size: 7.0 },
+  lobby:     { bg: ['#101216', '#13161b', '#0b0d10'], pattern: 'slabs', seal: 'avengersA', sealTint: '#7fd8e8', details: ['titaniumSeams', 'cyanStrip'], slabs: ['#1b1e24', '#20242b', '#171a20', '#252a32', '#191c22', '#1d2128'], grout: '#08090c', rot: 0, size: 6.6 },
+  starkdeck: { bg: ['#0e1116', '#12161c', '#090b0f'], pattern: 'steel', seal: 'none', sealTint: '#ffd600', details: ['blueprintLines', 'cautionBays'], steel: ['#161b22', '#1a2028', '#13181e', '#1e252e', '#151a21', '#191f27'] },
+  rooftop:   { bg: ['#0c0e13', '#0f1218', '#08090d'], pattern: 'slabs', seal: 'avengersA', sealTint: '#8a94a6', details: ['helipadRing', 'roofBeacons'], slabs: ['#15181e', '#191d24', '#12151a', '#1d2129', '#14171c', '#171b21'], grout: '#070809', rot: 0, size: 5.8 },
 };
 
 function paintHexGrid(g, w, h, B) {
@@ -275,6 +282,86 @@ function paintConcrete(g, w, h, B) {
   g.restore();
 }
 
+/** Large muted stone / marble / concrete slabs (Chapter 2 floors). */
+function paintSlabs(g, w, h, B) {
+  const shades = B.slabs;
+  const grout = B.grout || '#08090c';
+  const tile = clamp(Math.min(w, h) / (B.size || 7), 74, 150);
+  const diag = Math.hypot(w, h);
+  const cols = Math.ceil(diag / tile) + 4;
+  const half = Math.ceil(cols / 2);
+  g.save();
+  g.translate(w * 0.5, h * 0.54);
+  g.rotate(B.rot || 0);
+  g.fillStyle = grout;
+  g.fillRect(-half * tile, -half * tile, cols * tile, cols * tile);
+  for (let i = -half; i <= half; i++) {
+    for (let j = -half; j <= half; j++) {
+      const x = i * tile;
+      const y = j * tile;
+      const r1 = hash2(i, j, 31 + (B.rot < 0 ? 7 : 0));
+      const r2 = hash2(i, j, 47);
+      // Stagger every other row like laid stone.
+      const ox = (j & 1) ? tile * 0.5 : 0;
+      g.fillStyle = shades[Math.floor(r1 * shades.length)];
+      g.fillRect(x + ox + 2, y + 2, tile - 4, tile - 4);
+      g.fillStyle = 'rgba(255,255,255,0.03)';
+      g.fillRect(x + ox + 3, y + 3, tile - 6, 1.4);
+      g.fillStyle = 'rgba(0,0,0,0.22)';
+      g.fillRect(x + ox + 3, y + tile - 4, tile - 6, 1.8);
+      if (r2 > 0.78) {
+        g.strokeStyle = 'rgba(8,9,13,0.45)';
+        g.lineWidth = 1.3;
+        g.strokeRect(x + ox + 12, y + 12, tile - 24, tile - 24);
+      }
+      if (r2 < 0.13) {
+        g.strokeStyle = 'rgba(4,5,8,0.5)';
+        g.lineWidth = 1.2;
+        g.beginPath();
+        g.moveTo(x + ox + tile * 0.2, y + tile * (0.35 + r1 * 0.3));
+        g.lineTo(x + ox + tile * 0.5, y + tile * (0.5 + r1 * 0.2));
+        g.lineTo(x + ox + tile * 0.82, y + tile * 0.62);
+        g.stroke();
+      }
+    }
+  }
+  g.restore();
+}
+
+/** Graphite steel plating with rivets and seams (Stark Workshop Deck). */
+function paintSteelDeck(g, w, h, B) {
+  const shades = B.steel;
+  g.fillStyle = '#0a0c10';
+  g.fillRect(0, 0, w, h);
+  const pw = clamp(w / 6.2, 120, 220);
+  const ph = clamp(h / 4.4, 86, 170);
+  for (let j = -1; j * ph < h + ph; j++) {
+    for (let i = -1; i * pw < w + pw; i++) {
+      const x = i * pw + ((j & 1) ? pw * 0.35 : 0);
+      const y = j * ph;
+      const r1 = hash2(i, j, 61);
+      g.fillStyle = shades[Math.floor(r1 * shades.length)];
+      g.fillRect(x + 2, y + 2, pw - 4, ph - 4);
+      g.fillStyle = 'rgba(210,225,245,0.035)';
+      g.fillRect(x + 3, y + 3, pw - 6, 1.6);
+      g.fillStyle = 'rgba(0,0,0,0.28)';
+      g.fillRect(x + 3, y + ph - 4, pw - 6, 2);
+      // Corner rivets.
+      g.fillStyle = 'rgba(190,205,225,0.10)';
+      for (const [rx, ry] of [[10, 10], [pw - 12, 10], [10, ph - 12], [pw - 12, ph - 12]]) {
+        g.beginPath();
+        g.arc(x + rx, y + ry, 2.2, 0, TAU);
+        g.fill();
+      }
+      if (r1 > 0.7) {
+        g.strokeStyle = 'rgba(6,8,12,0.5)';
+        g.lineWidth = 1.4;
+        g.strokeRect(x + 16, y + 16, pw - 32, ph - 32);
+      }
+    }
+  }
+}
+
 function paintSeal(g, w, h, B) {
   if (B.seal === 'none') return;
   const cx = w * 0.5;
@@ -411,6 +498,36 @@ function paintSeal(g, w, h, B) {
     g.beginPath(); g.arc(0, 0, R * 0.12, 0, TAU);
     g.fillStyle = rgba('#9fd8ff', 0.42); g.fill();
     g.strokeStyle = INK; g.lineWidth = 4; g.stroke();
+  } else if (B.seal === 'avengersA') {
+    // Muted low-contrast Avengers "A" circle: helipad mark / lobby floor inlay.
+    const tint = B.sealTint || '#7fd8e8';
+    g.beginPath(); g.arc(0, 0, R, 0, TAU);
+    g.fillStyle = 'rgba(8,10,14,0.34)'; g.fill();
+    g.strokeStyle = rgba(INK, 0.78); g.lineWidth = 7; g.stroke();
+    g.beginPath(); g.arc(0, 0, R * 0.9, 0, TAU);
+    g.strokeStyle = rgba(tint, 0.2); g.lineWidth = 4; g.stroke();
+    g.beginPath(); g.arc(0, 0, R * 0.62, 0, TAU);
+    g.strokeStyle = rgba(INK, 0.5); g.lineWidth = 3; g.stroke();
+    // Block "A" glyph with arrow crossbar.
+    g.lineJoin = 'miter';
+    g.lineCap = 'butt';
+    const aW = R * 0.46;
+    g.beginPath();
+    g.moveTo(0, -R * 0.58);
+    g.lineTo(aW, R * 0.5);
+    g.lineTo(aW * 0.52, R * 0.5);
+    g.lineTo(0, -R * 0.06);
+    g.lineTo(-aW * 0.52, R * 0.5);
+    g.lineTo(-aW, R * 0.5);
+    g.closePath();
+    g.fillStyle = 'rgba(12,14,18,0.6)'; g.fill();
+    g.strokeStyle = rgba(tint, 0.26); g.lineWidth = 3.2; g.stroke();
+    g.beginPath();
+    g.moveTo(-aW * 0.62, R * 0.14);
+    g.lineTo(0, R * 0.02);
+    g.lineTo(aW * 0.62, R * 0.14);
+    g.strokeStyle = rgba(INK, 0.72); g.lineWidth = 6; g.stroke();
+    g.strokeStyle = rgba(tint, 0.22); g.lineWidth = 2.4; g.stroke();
   } else if (B.seal === 'cracks') {
     const cr = mulberry32(0x5ca7);
     for (let k = 0; k < 14; k++) {
@@ -602,6 +719,183 @@ const BIOME_DETAILS = {
   },
 };
 
+/* ---- Chapter 2 biome detail overlays (border-weighted, quiet centre) ---- */
+Object.assign(BIOME_DETAILS, {
+  brassGrates(g, w, h) {
+    const id = g.createLinearGradient(0, 0, 0, h * 0.2);
+    id.addColorStop(0, 'rgba(8,6,4,0.5)'); id.addColorStop(1, 'rgba(8,6,4,0)');
+    g.fillStyle = id; g.fillRect(0, 0, w, h * 0.2);
+    const k = clamp(Math.min(w, h) / 820, 0.7, 1.2);
+    for (const [cx, cy, gw, gh] of [[w * 0.12, h * 0.82, 120, 64], [w * 0.88, h * 0.2, 120, 64], [w * 0.82, h * 0.86, 92, 52]]) {
+      g.save();
+      g.translate(cx, cy);
+      g.scale(k, k);
+      g.fillStyle = 'rgba(10,8,5,0.72)';
+      g.fillRect(-gw / 2 - 6, -gh / 2 - 6, gw + 12, gh + 12);
+      g.fillStyle = '#3a2c16';
+      g.fillRect(-gw / 2, -gh / 2, gw, gh);
+      g.strokeStyle = INK; g.lineWidth = 4;
+      g.strokeRect(-gw / 2, -gh / 2, gw, gh);
+      g.strokeStyle = 'rgba(255,179,0,0.28)'; g.lineWidth = 2.4;
+      for (let x = -gw / 2 + 14; x < gw / 2; x += 20) {
+        g.beginPath(); g.moveTo(x, -gh / 2 + 6); g.lineTo(x, gh / 2 - 6); g.stroke();
+      }
+      g.restore();
+    }
+  },
+  amberWash(g, w, h) {
+    const gr = g.createRadialGradient(w * 0.5, h * 0.52, Math.min(w, h) * 0.32, w * 0.5, h * 0.52, Math.hypot(w, h) * 0.56);
+    gr.addColorStop(0, 'rgba(255,170,40,0)');
+    gr.addColorStop(0.72, 'rgba(255,160,40,0.05)');
+    gr.addColorStop(1, 'rgba(255,140,0,0.16)');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  },
+  glassFolds(g, w, h) {
+    // Faint translucent geometric glass-fold fractures near the border.
+    const cr = mulberry32(0x91a55);
+    const fold = (x, y, s, rot) => {
+      g.save();
+      g.translate(x, y);
+      g.rotate(rot);
+      g.beginPath();
+      g.moveTo(-s, s * 0.8); g.lineTo(-s * 0.2, -s * 0.7); g.lineTo(s, -s * 0.2); g.lineTo(s * 0.4, s * 0.9);
+      g.closePath();
+      const gr = g.createLinearGradient(-s, -s, s, s);
+      gr.addColorStop(0, 'rgba(159,216,255,0.10)');
+      gr.addColorStop(0.5, 'rgba(159,216,255,0.02)');
+      gr.addColorStop(1, 'rgba(10,14,30,0.24)');
+      g.fillStyle = gr; g.fill();
+      g.strokeStyle = 'rgba(9,10,15,0.5)'; g.lineWidth = 3; g.stroke();
+      g.beginPath();
+      g.moveTo(-s * 0.2, -s * 0.7); g.lineTo(s * 0.12, s * 0.1); g.lineTo(s * 0.4, s * 0.9);
+      g.strokeStyle = 'rgba(200,232,255,0.16)'; g.lineWidth = 1.6; g.stroke();
+      g.restore();
+    };
+    const spots = [[0.05, 0.16], [0.94, 0.22], [0.07, 0.8], [0.93, 0.82], [0.5, 0.06], [0.5, 0.95], [0.2, 0.06], [0.8, 0.94]];
+    for (const [fx, fy] of spots) {
+      fold(w * fx, h * fy, (44 + cr() * 38) * clamp(Math.min(w, h) / 760, 0.7, 1.2), (cr() - 0.5) * 1.3);
+    }
+    g.strokeStyle = 'rgba(159,216,255,0.07)';
+    g.lineWidth = 1.4;
+    g.strokeRect(w * 0.03, h * 0.04, w * 0.94, h * 0.92);
+  },
+  vaultAlcoves(g, w, h) {
+    // Deep alcove shadows hugging the border.
+    for (const [x, y, sw, sh] of [[0, 0, w * 0.11, h], [w * 0.89, 0, w * 0.11, h]]) {
+      const gr = g.createLinearGradient(x === 0 ? w * 0.11 : w * 0.89, 0, x === 0 ? 0 : w, 0);
+      gr.addColorStop(0, 'rgba(4,7,6,0)');
+      gr.addColorStop(1, 'rgba(4,7,6,0.72)');
+      g.fillStyle = gr; g.fillRect(x, y, sw, sh);
+    }
+    g.fillStyle = 'rgba(6,10,8,0.6)';
+    for (let i = 0; i < 5; i++) {
+      const ax = i * (w / 5) + w * 0.04;
+      g.fillRect(ax, 0, w * 0.032, h * 0.055);
+      g.fillRect(ax, h * 0.945, w * 0.032, h * 0.055);
+    }
+  },
+  jadeMosaic(g, w, h) {
+    const gr = g.createRadialGradient(w * 0.5, h * 0.54, Math.min(w, h) * 0.12, w * 0.5, h * 0.54, Math.min(w, h) * 0.48);
+    gr.addColorStop(0, 'rgba(111,224,176,0.05)');
+    gr.addColorStop(0.75, 'rgba(60,150,120,0.03)');
+    gr.addColorStop(1, 'rgba(111,224,176,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  },
+  titaniumSeams(g, w, h) {
+    g.strokeStyle = 'rgba(190,205,225,0.07)'; g.lineWidth = 2;
+    for (let i = 1; i < 6; i++) {
+      const x = w * i / 6;
+      g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke();
+    }
+    g.fillStyle = 'rgba(190,205,225,0.12)';
+    for (let i = 1; i < 6; i++) for (let j = 1; j < 5; j++) {
+      g.beginPath(); g.arc(w * i / 6, h * j / 5, 2.4, 0, TAU); g.fill();
+    }
+  },
+  cyanStrip(g, w, h) {
+    for (const y of [h * 0.05, h * 0.95]) {
+      const gr = g.createLinearGradient(0, y - 10, 0, y + 10);
+      gr.addColorStop(0, 'rgba(127,216,232,0)');
+      gr.addColorStop(0.5, 'rgba(127,216,232,0.16)');
+      gr.addColorStop(1, 'rgba(127,216,232,0)');
+      g.fillStyle = gr; g.fillRect(0, y - 10, w, 20);
+      g.fillStyle = 'rgba(9,10,15,0.7)'; g.fillRect(0, y - 1.4, w, 2.8);
+    }
+  },
+  blueprintLines(g, w, h) {
+    g.save();
+    g.strokeStyle = 'rgba(120,150,190,0.12)';
+    g.lineWidth = 1.2;
+    const step = clamp(Math.min(w, h) / 16, 34, 58);
+    for (let x = step; x < w; x += step * 2) {
+      g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke();
+    }
+    for (let y = step; y < h; y += step * 2) {
+      g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
+    }
+    // Faint schematic arcs + measurement ticks near corners.
+    g.strokeStyle = 'rgba(140,175,215,0.16)';
+    g.beginPath(); g.arc(w * 0.9, h * 0.1, 74, 0.2, Math.PI * 1.1); g.stroke();
+    g.beginPath(); g.arc(w * 0.1, h * 0.9, 64, Math.PI * 0.9, Math.PI * 1.9); g.stroke();
+    g.restore();
+  },
+  cautionBays(g, w, h) {
+    const bay = (x, y, bw, bh) => {
+      g.save();
+      g.beginPath(); g.rect(x, y, bw, bh); g.clip();
+      g.fillStyle = 'rgba(14,12,6,0.72)'; g.fillRect(x, y, bw, bh);
+      g.strokeStyle = 'rgba(255,214,0,0.34)'; g.lineWidth = 12;
+      for (let k = -bh; k < bw + bh; k += 26) {
+        g.beginPath(); g.moveTo(x + k, y + bh); g.lineTo(x + k + bh, y); g.stroke();
+      }
+      g.restore();
+      g.strokeStyle = INK; g.lineWidth = 4; g.strokeRect(x, y, bw, bh);
+      g.strokeStyle = 'rgba(255,214,0,0.28)'; g.lineWidth = 2; g.strokeRect(x + 5, y + 5, bw - 10, bh - 10);
+    };
+    const bw = clamp(w * 0.13, 84, 150);
+    const bh = clamp(h * 0.085, 46, 76);
+    bay(w * 0.02, h * 0.03, bw, bh);
+    bay(w * 0.98 - bw, h * 0.03, bw, bh);
+    bay(w * 0.02, h * 0.97 - bh, bw, bh);
+    bay(w * 0.98 - bw, h * 0.97 - bh, bw, bh);
+  },
+  helipadRing(g, w, h) {
+    // Faint weathered circular helipad seam under the "A" seal.
+    g.save();
+    g.strokeStyle = 'rgba(6,7,10,0.55)';
+    g.lineWidth = 4;
+    g.setLineDash([22, 16]);
+    g.beginPath();
+    g.ellipse(w * 0.5, h * 0.56, Math.min(w, h) * 0.34, Math.min(w, h) * 0.33, 0, 0, TAU);
+    g.stroke();
+    g.restore();
+  },
+  roofBeacons(g, w, h) {
+    // Dim red aircraft-beacon dots around the rooftop rim.
+    const n = 14;
+    for (let i = 0; i < n; i++) {
+      const u = i / n;
+      const x = u * w;
+      const y = i % 2 ? h * 0.94 : h * 0.06;
+      g.fillStyle = 'rgba(9,10,15,0.85)';
+      g.beginPath(); g.arc(x, y, 7, 0, TAU); g.fill();
+      g.fillStyle = 'rgba(255,50,60,0.55)';
+      g.beginPath(); g.arc(x, y, 3.4, 0, TAU); g.fill();
+      g.fillStyle = 'rgba(255,170,170,0.5)';
+      g.beginPath(); g.arc(x - 1, y - 1, 1.2, 0, TAU); g.fill();
+    }
+    for (const x of [w * 0.05, w * 0.95]) {
+      for (let j = 0; j < 4; j++) {
+        const y = h * (0.18 + j * 0.22);
+        g.fillStyle = 'rgba(9,10,15,0.85)';
+        g.beginPath(); g.arc(x, y, 7, 0, TAU); g.fill();
+        g.fillStyle = 'rgba(255,50,60,0.5)';
+        g.beginPath(); g.arc(x, y, 3.2, 0, TAU); g.fill();
+      }
+    }
+  },
+});
+
 /** Bake the arena floor for the active campaign biome (falls back to Latveria). */
 function paintFloor(g, w, h, biomeKey) {
   const B = BIOMES[biomeKey];
@@ -617,6 +911,8 @@ function paintFloor(g, w, h, biomeKey) {
   if (B.pattern === 'hex') paintHexGrid(g, w, h, B);
   else if (B.pattern === 'planks') paintPlanks(g, w, h, B);
   else if (B.pattern === 'stone') paintStone(g, w, h, B);
+  else if (B.pattern === 'slabs') paintSlabs(g, w, h, B);
+  else if (B.pattern === 'steel') paintSteelDeck(g, w, h, B);
   else paintConcrete(g, w, h, B);
 
   paintSeal(g, w, h, B);
@@ -1294,6 +1590,92 @@ function drawTelegraphs(ctx, game, t) {
         ctx.stroke();
       }
       ctx.restore();
+    } else if (tg.kind === 'wongWhip') {
+      // Curved golden Mandala Whip sweep arc.
+      const R = tg.radius * (0.35 + 0.65 * u);
+      ctx.save();
+      ctx.translate(tg.x, tg.y);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, R, tg.angle - tg.arc, tg.angle + tg.arc);
+      ctx.closePath();
+      ctx.fillStyle = `rgba(255,214,0,${(0.06 + 0.16 * u).toFixed(3)})`;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, 0, tg.radius, tg.angle - tg.arc, tg.angle + tg.arc);
+      ctx.strokeStyle = rgba(INK, 0.8);
+      ctx.lineWidth = 10 * s;
+      ctx.stroke();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = rgba('#ffd600', 0.35 + 0.4 * u);
+      ctx.lineWidth = 4.2 * s;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, tg.radius * (0.3 + 0.68 * u), tg.angle - tg.arc, tg.angle + tg.arc);
+      ctx.strokeStyle = rgba('#fff7c2', 0.75);
+      ctx.lineWidth = 3 * s;
+      ctx.stroke();
+      ctx.restore();
+    } else if (tg.kind === 'missile') {
+      // Telegraphed Micro-Missile impact circle.
+      const R = tg.radius;
+      ctx.save();
+      ctx.translate(tg.x, tg.y);
+      ctx.scale(1, 0.72);
+      const g2 = ctx.createRadialGradient(0, 0, R * 0.1, 0, 0, R);
+      g2.addColorStop(0, `rgba(255,90,60,${0.06 + 0.2 * u})`);
+      g2.addColorStop(0.8, `rgba(255,90,60,${0.04 + 0.1 * u})`);
+      g2.addColorStop(1, 'rgba(255,90,60,0.02)');
+      ctx.fillStyle = g2;
+      ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.fill();
+      ctx.strokeStyle = rgba(INK, 0.9);
+      ctx.lineWidth = 9 * s;
+      ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.stroke();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = rgba('#ff5a3c', 0.6 + 0.35 * Math.sin(t * 20 + tg.x));
+      ctx.lineWidth = 4.2 * s;
+      ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.stroke();
+      ctx.setLineDash([10 * s, 9 * s]);
+      ctx.strokeStyle = rgba('#7fe9ff', 0.7);
+      ctx.lineWidth = 3 * s;
+      ctx.beginPath(); ctx.arc(0, 0, R * (0.15 + 0.82 * u), 0, TAU); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+      // Aim ticks.
+      ctx.save();
+      ctx.translate(tg.x, tg.y);
+      ctx.strokeStyle = rgba('#ffd0c0', 0.85);
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 3 * s;
+      for (let i = 0; i < 4; i++) {
+        const a = i * TAU / 4 + Math.PI / 4;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * R * 0.72, Math.sin(a) * R * 0.52);
+        ctx.lineTo(Math.cos(a) * R * 1.14, Math.sin(a) * R * 0.82);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (tg.kind === 'mordoVault') {
+      // Staff vault-slam lane warning.
+      const x2 = tg.x + tg.dirX * tg.length;
+      const y2 = tg.y + tg.dirY * tg.length;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = rgba(INK, 0.85);
+      ctx.lineWidth = tg.width + 12;
+      ctx.beginPath(); ctx.moveTo(tg.x, tg.y); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = rgba(tg.color || '#8ff0c4', 0.16 + 0.26 * u);
+      ctx.lineWidth = tg.width;
+      ctx.beginPath(); ctx.moveTo(tg.x, tg.y); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.strokeStyle = rgba('#fff7c2', 0.55 + 0.35 * Math.sin(t * 18));
+      ctx.lineWidth = 3 * s;
+      ctx.setLineDash([12 * s, 10 * s]);
+      ctx.lineDashOffset = -t * 60;
+      ctx.beginPath(); ctx.moveTo(tg.x, tg.y); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
     }
   }
 }
@@ -1533,6 +1915,85 @@ function drawProjectiles(ctx, game, t) {
       ctx.fillStyle = '#00e5ff';
       ctx.fillRect(-p.radius * 0.5, -p.radius * 0.3, p.radius, 2.8 * s);
       ctx.restore();
+    } else if (p.kind === 'repulsor') {
+      // Repulsor bolt: ink outline, colored band, blazing white core.
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      const col = p.color || '#7fe9ff';
+      const r = p.radius;
+      ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 3);
+      g.addColorStop(0, rgba('#ffffff', 0.7));
+      g.addColorStop(0.45, rgba(col, 0.4));
+      g.addColorStop(1, rgba(col, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(0, 0, r * 3, 0, TAU); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.beginPath(); ctx.arc(0, 0, r + 3.2 * s, 0, TAU);
+      ctx.fillStyle = INK; ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU);
+      ctx.fillStyle = col; ctx.fill();
+      ctx.beginPath(); ctx.arc(-r * 0.1, -r * 0.1, r * 0.46, 0, TAU);
+      ctx.fillStyle = '#ffffff'; ctx.fill();
+      ctx.restore();
+    } else if (p.kind === 'bindingRing') {
+      // Mordo's rotating emerald-gold Binding Ring.
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate((p.t || 0) * 9 + (p.age || 0) * 3);
+      const r = p.ringR || 16 * s;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = rgba(INK, 0.92); ctx.lineWidth = 9 * s;
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = rgba('#ffd600', 0.3); ctx.lineWidth = 7 * s;
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = '#ffd600'; ctx.lineWidth = 3.6 * s;
+      for (let k = 0; k < 4; k++) {
+        ctx.beginPath(); ctx.arc(0, 0, r, k * TAU / 4 + 0.15, k * TAU / 4 + 1.15); ctx.stroke();
+      }
+      ctx.strokeStyle = '#8ff0c4'; ctx.lineWidth = 2.4 * s;
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.58, 0, TAU); ctx.stroke();
+      ctx.restore();
+    } else if (p.kind === 'shield' || p.kind === 'vibShield') {
+      // Spinning Vibranium shield (enemy Cap throw / Doom's stolen ricochet).
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      const r = p.radius;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = rgba(p.kind === 'vibShield' ? '#6fd8ff' : '#9fe4ff', 0.35);
+      ctx.lineWidth = 6 * s; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-p.vx * 0.045, -p.vy * 0.045); ctx.lineTo(0, 0); ctx.stroke();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.rotate(p.spin || 0);
+      ctx.beginPath(); ctx.arc(0, 0, r + 3.2 * s, 0, TAU);
+      ctx.fillStyle = INK; ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fillStyle = '#c41a2e'; ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.8, 0, TAU); ctx.fillStyle = '#f1f4f8'; ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.62, 0, TAU); ctx.fillStyle = '#c41a2e'; ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.44, 0, TAU); ctx.fillStyle = '#d7dee8'; ctx.fill();
+      ctx.strokeStyle = rgba(INK, 0.85); ctx.lineWidth = 1.8 * s;
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.8, 0, TAU); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.62, 0, TAU); ctx.stroke();
+      // Central star.
+      ctx.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const a = k * TAU / 10 - Math.PI / 2;
+        const rr = k % 2 === 0 ? r * 0.42 : r * 0.17;
+        const px = Math.cos(a) * rr;
+        const py = Math.sin(a) * rr;
+        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath(); ctx.fillStyle = '#ffffff'; ctx.fill();
+      ctx.strokeStyle = INK; ctx.lineWidth = 1.6 * s; ctx.stroke();
+      // Brushed-metal sheen wedge.
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, r * 0.97, -2.4, -1.5); ctx.closePath();
+      ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fill();
+      if (p.kind === 'vibShield') {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = rgba('#7fe9ff', 0.6); ctx.lineWidth = 2.6 * s;
+        ctx.beginPath(); ctx.arc(0, 0, r + 5 * s, 0, TAU); ctx.stroke();
+      }
+      ctx.restore();
     } else if (p.kind === 'orb') {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
@@ -1717,6 +2178,88 @@ function drawSiphonBeam(ctx, game, t) {
   ctx.beginPath();
   ctx.arc(ex, ey, ringR, -Math.PI / 2, -Math.PI / 2 + TAU * Math.max(0.04, k));
   ctx.stroke();
+  ctx.restore();
+}
+
+/** Doom's stolen SANCTUARY WARD: gold rune aura that deletes incoming shots. */
+function drawWardAura(ctx, P, t, s) {
+  if (P.wardT <= 0) return;
+  const k = clamp(Math.min(P.wardT / 0.35, 1), 0, 1);
+  const cx = P.x;
+  const cy = P.y - 84 * actorScale(P);
+  const R = 112 * s;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(1, 0.82);
+  ctx.globalAlpha = k;
+  ctx.fillStyle = 'rgba(255,214,0,0.07)';
+  ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.fill();
+  ctx.strokeStyle = rgba(INK, 0.9);
+  ctx.lineWidth = 11 * s;
+  ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.stroke();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.setLineDash([18 * s, 12 * s]);
+  ctx.lineDashOffset = -t * 50;
+  ctx.strokeStyle = rgba('#ffd600', 0.92);
+  ctx.lineWidth = 5 * s;
+  ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.stroke();
+  ctx.setLineDash([]);
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.ellipse(0, 0, R * (0.34 + 0.2 * i), R * 0.92, t * 1.6 + i * TAU / 3, 0, TAU);
+    ctx.strokeStyle = rgba('#fff3b0', 0.4);
+    ctx.lineWidth = 2.4 * s;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Doom's stolen UNIBEAM OVERDRIVE: piercing cyan-white beam along live aim. */
+function drawOverbeam(ctx, game, t) {
+  const P = game.player;
+  const ob = P && P.overbeam;
+  if (!ob) return;
+  const s = game.scale;
+  const as = actorScale(P);
+  const sx = P.x + P.facing * 14 * as;
+  const sy = P.y - 96 * as;
+  const len = Math.hypot(game.w, game.h) + 180;
+  const ex = sx + Math.cos(ob.angle) * len;
+  const ey = sy + Math.sin(ob.angle) * len;
+  const flick = 0.85 + 0.15 * Math.sin(t * 46);
+  ctx.save();
+  ctx.lineCap = 'round';
+  const lane = (w, color, alpha) => {
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(ex, ey);
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = w * s;
+    ctx.stroke();
+  };
+  ctx.globalAlpha = 1;
+  lane(46 * flick, INK, 0.95);
+  ctx.globalCompositeOperation = 'lighter';
+  lane(34 * flick, '#7fe9ff', 0.35);
+  lane(22 * flick, '#7fe9ff', 0.85);
+  lane(12 * flick, '#d6f8ff', 0.95);
+  lane(5 * flick, '#ffffff', 1);
+  const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, 74 * s);
+  g.addColorStop(0, 'rgba(255,255,255,0.9)');
+  g.addColorStop(0.35, 'rgba(127,233,255,0.5)');
+  g.addColorStop(1, 'rgba(127,233,255,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(sx, sy, 74 * s, 0, TAU); ctx.fill();
+  const dl = Math.min(len, Math.max(game.w, game.h) * 0.7);
+  const hx = sx + Math.cos(ob.angle) * dl;
+  const hy = sy + Math.sin(ob.angle) * dl;
+  const g2 = ctx.createRadialGradient(hx, hy, 0, hx, hy, 90 * s);
+  g2.addColorStop(0, 'rgba(255,255,255,0.55)');
+  g2.addColorStop(0.4, 'rgba(127,233,255,0.35)');
+  g2.addColorStop(1, 'rgba(127,233,255,0)');
+  ctx.fillStyle = g2;
+  ctx.beginPath(); ctx.arc(hx, hy, 90 * s, 0, TAU); ctx.fill();
   ctx.restore();
 }
 
@@ -1921,7 +2464,7 @@ function drawEnemyOverlays(ctx, game, t) {
     ctx.restore();
 
     if (e.isBoss && e.spawnT <= 0.2) {
-      const tag = e.phase2 ? 'PHASE 2 // SECOND WIND' : 'STAGE BOSS';
+      const tag = e.phase2Tag || (e.phase2 ? 'PHASE 2 // SECOND WIND' : 'STAGE BOSS');
       ctx.save();
       ctx.translate(e.x, topY - 14 * barS);
       ctx.font = '11px "Archivo Black", "Arial Black", Arial, sans-serif';
@@ -2024,46 +2567,55 @@ function drawLowHpPulse(ctx, w, h, P, t) {
 function drawReticle(ctx, aim, game, t) {
   if (!aim) return;
   const P = game.player;
-  const col = P.siphonOn ? '#ffd600' : (P.webBoostT > 0 ? '#d8ffe8' : '#00e676');
-  const r = (P.siphonOn ? 19 : 16) + Math.sin(t * 6) * 1.2;
+  const siphon = !!P.siphonOn;
+  const kick = clamp(game.reticleKick || 0, 0, 1);
+  // Universal high-contrast comic reticle: pure-white dot + 4 angled white
+  // brackets over a thick #090a0f ink outline so it cuts through emerald,
+  // gold, crimson, obsidian and sandstone floors alike.
+  const r = (siphon ? 17 : 14) + kick * 5 + Math.sin(t * 6) * 0.8;
   ctx.save();
   ctx.translate(aim.x, aim.y);
-  ctx.rotate(Math.sin(t * 1.3) * 0.12);
   ctx.lineCap = 'round';
-  const stroke = (color, lw) => {
+  ctx.lineJoin = 'round';
+  const brackets = (color, lw, rr, len) => {
     ctx.strokeStyle = color;
     ctx.lineWidth = lw;
     for (let i = 0; i < 4; i++) {
       ctx.save();
       ctx.rotate(i * Math.PI / 2 + Math.PI / 4);
       ctx.beginPath();
-      ctx.arc(0, 0, r, -0.34, 0.34);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(r + 4, 0);
-      ctx.lineTo(r + 11, 0);
+      ctx.moveTo(rr + len, 0);
+      ctx.lineTo(rr + len * 0.42, rr + len * 0.42);
+      ctx.lineTo(0, rr + len);
       ctx.stroke();
       ctx.restore();
     }
   };
-  stroke(INK, 5.8);
-  stroke(col, 2.5);
-  ctx.fillStyle = INK;
+  // Ink outline (+1.6px contrast border on each side).
+  brackets(rgba(INK, 0.96), 5.6, r, 11);
+  brackets('#ffffff', 2.4, r - 1.6, 9.8);
+  // Center dot: ink backing + pure white 2.2px core.
   ctx.beginPath();
-  ctx.moveTo(0, -4.8);
-  ctx.lineTo(4.8, 0);
-  ctx.lineTo(0, 4.8);
-  ctx.lineTo(-4.8, 0);
-  ctx.closePath();
+  ctx.arc(0, 0, 4.9, 0, TAU);
+  ctx.fillStyle = rgba(INK, 0.96);
   ctx.fill();
-  ctx.fillStyle = col;
   ctx.beginPath();
-  ctx.moveTo(0, -2.5);
-  ctx.lineTo(2.5, 0);
-  ctx.lineTo(0, 2.5);
-  ctx.lineTo(-2.5, 0);
-  ctx.closePath();
+  ctx.arc(0, 0, 2.2 + kick * 0.6, 0, TAU);
+  ctx.fillStyle = '#ffffff';
   ctx.fill();
+  // Outer ring turns crisp gold while Siphon Mode is ON.
+  if (siphon) {
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 11, 0, TAU);
+    ctx.strokeStyle = rgba(INK, 0.9);
+    ctx.lineWidth = 5.8;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 11, 0, TAU);
+    ctx.strokeStyle = '#ffd600';
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+  }
   ctx.restore();
 
   // Diegetic micro-arcs: dash recharge tick below the reticle + gold siphon
@@ -2125,7 +2677,8 @@ function drawTacticalTiles(ctx, game, t) {
   const P = game.player;
   for (const tl of game.tiles) {
     const surge = tl.type === 'surge';
-    const col = surge ? '#00e676' : '#ff1744';
+    const conduit = tl.type === 'conduit';
+    const col = conduit ? '#ffd600' : surge ? '#00e676' : '#ff1744';
     const on = P && game.playerOnTile === tl.type && Math.hypot(P.x - tl.x, (P.y - tl.y) / 0.72) <= tl.r / 0.72;
     const pulse = 0.5 + 0.5 * Math.sin(t * (surge ? 3.2 : 4.4) + tl.id * 1.7);
     ctx.save();
@@ -2158,6 +2711,31 @@ function drawTacticalTiles(ctx, game, t) {
       ctx.strokeStyle = rgba(INK, 0.8); ctx.lineWidth = 5.5; ctx.stroke();
       ctx.strokeStyle = rgba(col, 0.72); ctx.lineWidth = 2.2; ctx.stroke();
       ctx.restore();
+    } else if (conduit) {
+      // Siphon Conduit: gold rune ring (rotating triangle + tick crown).
+      ctx.save();
+      ctx.rotate(t * 0.6);
+      ctx.beginPath();
+      for (let k = 0; k < 3; k++) {
+        const a = k * TAU / 3 - Math.PI / 2;
+        const px = Math.cos(a) * tl.r * 0.36;
+        const py = Math.sin(a) * tl.r * 0.36;
+        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = rgba(INK, 0.85); ctx.lineWidth = 6; ctx.stroke();
+      ctx.strokeStyle = rgba('#ffd600', 0.85); ctx.lineWidth = 2.6; ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, tl.r * 0.14, 0, TAU);
+      ctx.fillStyle = rgba('#fff3b0', 0.75); ctx.fill();
+      ctx.strokeStyle = rgba(INK, 0.9); ctx.lineWidth = 3; ctx.stroke();
+      ctx.restore();
+      for (let k = 0; k < 12; k++) {
+        const a = k * TAU / 12 - t * 0.4;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * tl.r * 0.74, Math.sin(a) * tl.r * 0.74);
+        ctx.lineTo(Math.cos(a) * tl.r * 0.82, Math.sin(a) * tl.r * 0.82);
+        ctx.strokeStyle = rgba(col, 0.6 + 0.3 * pulse); ctx.lineWidth = 2.4; ctx.stroke();
+      }
     } else {
       for (let i = 0; i < 6; i++) {
         const a = i * TAU / 6 + 0.4;
@@ -2177,6 +2755,60 @@ function drawZones(ctx, game, t) {
   if (!game.zones || !game.zones.length) return;
   for (const z of game.zones) {
     const R = (z.activeR || z.r);
+    if (z.kind === 'ward' || z.kind === 'dashSlow') {
+      // Sanctuary Ward dome (gold dashed ring) / Mordo Binding Rune (dash-recharge slow).
+      const ward = z.kind === 'ward';
+      const col = ward ? '#ffd600' : '#8ff0c4';
+      const fade = ward ? clamp(Math.min(z.t / 0.3, (z.dur - z.t) / 0.5), 0.15, 1) : 1;
+      ctx.save();
+      ctx.translate(z.x, z.y);
+      ctx.scale(1, 0.72);
+      const gg = ctx.createRadialGradient(0, 0, R * 0.2, 0, 0, R);
+      gg.addColorStop(0, rgba(col, 0.02));
+      gg.addColorStop(0.78, rgba(col, (ward ? 0.11 : 0.08) * fade));
+      gg.addColorStop(1, rgba(col, 0.02));
+      ctx.fillStyle = gg;
+      ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.fill();
+      ctx.strokeStyle = rgba(INK, 0.88);
+      ctx.lineWidth = 9;
+      ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.stroke();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.setLineDash(ward ? [16, 12] : [8, 9]);
+      ctx.lineDashOffset = ward ? -t * 24 : t * 18;
+      ctx.strokeStyle = rgba(col, (ward ? 0.85 : 0.65) * fade);
+      ctx.lineWidth = 4.2;
+      ctx.beginPath(); ctx.arc(0, 0, R * 0.96, 0, TAU); ctx.stroke();
+      ctx.setLineDash([]);
+      if (ward) {
+        // Shimmering dome ribs + orbiting rune petals.
+        ctx.strokeStyle = rgba('#fff3b0', 0.32 * fade);
+        ctx.lineWidth = 2.4;
+        for (let i = 0; i < 3; i++) {
+          ctx.beginPath();
+          ctx.ellipse(0, 0, R * (0.35 + 0.22 * i), R * 0.86, t * 1.4 + i * TAU / 3, 0, TAU);
+          ctx.stroke();
+        }
+        ctx.beginPath(); ctx.arc(0, 0, R * 0.3, 0, TAU);
+        ctx.strokeStyle = rgba('#ffd600', 0.5 * fade); ctx.lineWidth = 3; ctx.stroke();
+        for (let k = 0; k < 6; k++) {
+          const a = k * TAU / 6 - t * 0.6;
+          ctx.beginPath();
+          ctx.arc(Math.cos(a) * R * 0.6, Math.sin(a) * R * 0.6, R * 0.055, 0, TAU);
+          ctx.fillStyle = rgba('#fff3b0', 0.55 * fade); ctx.fill();
+        }
+      } else {
+        // Binding rune: counter-rotating squares + centre knot.
+        ctx.rotate(t * 0.7);
+        ctx.strokeStyle = rgba(col, 0.7);
+        ctx.lineWidth = 3;
+        ctx.strokeRect(-R * 0.42, -R * 0.42, R * 0.84, R * 0.84);
+        ctx.rotate(Math.PI / 4);
+        ctx.strokeRect(-R * 0.42, -R * 0.42, R * 0.84, R * 0.84);
+        ctx.beginPath(); ctx.arc(0, 0, R * 0.2, 0, TAU); ctx.stroke();
+      }
+      ctx.restore();
+      continue;
+    }
     const wob = 1 + 0.03 * Math.sin(t * 6 + z.seed);
     ctx.save();
     ctx.translate(z.x, z.y);
@@ -2211,7 +2843,11 @@ function drawBossAuras(ctx, game, t) {
   for (const e of game.enemies) {
     if (e.dead || !e.isBoss) continue;
     const s = game.scale;
-    const col = e.phase2 ? '#ff1744' : '#ffd600';
+    const col = e.type === 'ironman'
+      ? (e.phase2 ? '#ff8a3d' : '#7fe9ff')
+      : e.type === 'wong'
+        ? (e.phase2 ? '#ffb347' : '#ffd600')
+        : (e.phase2 ? '#ff1744' : '#ffd600');
     const pulse = 0.5 + 0.5 * Math.sin(t * (e.phase2 ? 6.5 : 3.2));
     ctx.save();
     ctx.translate(e.x, e.y);
@@ -2563,7 +3199,9 @@ export class ArenaRenderer {
       drawStrangeBeams(ctx, game, time);
       if (player && player.id === 'doom') {
         drawGuard(ctx, game, time);
+        drawWardAura(ctx, player, time, game.scale);
         drawSiphonBeam(ctx, game, time);
+        drawOverbeam(ctx, game, time);
       }
       drawProjectiles(ctx, game, time);
       drawMuzzles(ctx, game);
