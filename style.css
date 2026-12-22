@@ -68,8 +68,6 @@ body {
   overflow: hidden;
   background:
     radial-gradient(ellipse at 50% 56%, #1b202c 0%, #13161e 48%, #0c0e14 100%);
-  user-select: none;
-  -webkit-user-select: none;
 }
 
 #game {
@@ -3076,6 +3074,555 @@ kbd {
   .map-node.is-current .map-node__num,
   .map-node__mask,
   .ally-badge--synergy {
+    animation: none !important;
+  }
+}
+
+/* ==========================================================================
+   MOBILE TOUCH UI — active only while html[data-touch="on"] (coarse pointer
+   or the first real touch). Desktop keeps the original HUD with no virtual
+   buttons. Touch-action / user-select locks apply ONLY to the gameplay
+   canvas and the touch control overlays, never to the map, Armory or
+   upgrade-card screens.
+   ========================================================================== */
+
+#game,
+.touch-ui,
+.touch-capture,
+.touch-layer,
+.mtop,
+.tbtn,
+.mobile-btn {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+html:not([data-touch="on"]) .touch-ui {
+  display: none !important;
+}
+
+html[data-touch="on"] .corner-chip,
+html[data-touch="on"] .action-dock {
+  display: none !important;
+}
+
+html[data-touch="on"] #game {
+  cursor: none;
+}
+
+/* -------- touch UI layering (inside #hud) -------- */
+
+.touch-ui {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.hud .touch-capture,
+.hud .tbtn,
+.hud .mobile-btn {
+  pointer-events: auto;
+}
+
+.touch-capture {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: transparent;
+}
+
+.touch-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* -------- slim top utility bar -------- */
+
+.mtop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: calc(4px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) 3px calc(8px + env(safe-area-inset-left));
+  background: linear-gradient(180deg, rgba(9, 10, 15, 0.86) 0%, rgba(9, 10, 15, 0.6) 74%, rgba(9, 10, 15, 0) 100%);
+  pointer-events: none;
+}
+
+.mtop__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mtop__row--hud {
+  min-height: 36px;
+}
+
+.mtop__row--info {
+  height: 22px;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.mvitals {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.mbar {
+  position: relative;
+  overflow: hidden;
+  background: #0d0f15;
+  border: 2px solid var(--ink);
+  box-shadow: 1px 1px 0 var(--ink);
+  transform: skewX(-8deg);
+}
+
+.mbar--hp {
+  height: 14px;
+}
+
+.mbar--xp {
+  height: 4px;
+  border-width: 1px;
+}
+
+.mbar__trail {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 100%;
+  background: #ffe0e5;
+  opacity: 0.85;
+}
+
+.mbar__fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 100%;
+  background: linear-gradient(180deg, #7dffb8 0%, #00e676 55%, #00a859 100%);
+}
+
+.mbar--hp .mbar__fill.is-low {
+  background: linear-gradient(180deg, #ff6b81 0%, #ff1744 60%, #a8001f 100%);
+}
+
+.mbar--xp .mbar__fill {
+  background: #00e676;
+}
+
+.mbtns {
+  display: flex;
+  gap: 5px;
+  flex: 0 0 auto;
+}
+
+.mobile-btn {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: rgba(10, 12, 18, 0.8);
+  color: var(--paper);
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  font-family: var(--font-hud);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.mobile-btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+.mobile-btn.is-muted {
+  color: var(--crimson);
+}
+
+.minfo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-hud);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--paper);
+  white-space: nowrap;
+  text-shadow: 1px 1px 0 var(--ink);
+}
+
+.minfo i {
+  font-style: normal;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.minfo b {
+  font-size: 12px;
+  color: var(--paper);
+}
+
+.minfo.is-countdown {
+  color: var(--gold);
+}
+
+.minfo--node b {
+  font-size: 14px;
+  color: var(--gold);
+}
+
+.minfo--ns b {
+  color: var(--emerald);
+}
+
+.minfo--allies {
+  margin-left: auto;
+  font-size: 10px;
+  color: #b388ff;
+}
+
+/* Landscape: one ultra-slim row (<= 42px incl. safe area). */
+
+html[data-orient="landscape"] .mtop {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  height: calc(42px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) calc(10px + env(safe-area-inset-right)) 0 calc(10px + env(safe-area-inset-left));
+}
+
+html[data-orient="landscape"] .mtop__row--hud {
+  flex: 0 1 auto;
+  width: min(36vw, 300px);
+  min-height: 0;
+  gap: 6px;
+}
+
+html[data-orient="landscape"] .mtop__row--info {
+  flex: 1 1 auto;
+  height: auto;
+  justify-content: flex-end;
+}
+
+html[data-orient="landscape"] .mobile-btn {
+  width: 38px;
+  height: 38px;
+}
+
+html[data-orient="landscape"] .mbar--hp {
+  height: 11px;
+}
+
+html[data-orient="landscape"] .mbar--xp {
+  height: 3px;
+}
+
+html[data-orient="landscape"] .minfo--allies {
+  margin-left: 4px;
+}
+
+/* Portrait: two compact rows (<= 68px above the safe area). */
+
+html[data-orient="portrait"] .mtop__row--info {
+  justify-content: flex-start;
+  gap: 10px;
+}
+
+/* -------- right-thumb action buttons -------- */
+
+.tbtns {
+  position: absolute;
+  right: calc(14px + env(safe-area-inset-right));
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 4;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.tbtn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 74px;
+  height: 74px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 50%;
+  border: 2.5px solid #090a0f;
+  background: radial-gradient(circle at 35% 28%, rgba(34, 42, 58, 0.88) 0%, rgba(13, 15, 21, 0.86) 62%, rgba(9, 10, 15, 0.9) 100%);
+  color: var(--gold);
+  box-shadow: 0 0 0 2px rgba(238, 242, 247, 0.08), 3px 4px 0 var(--ink);
+  font-family: var(--font-hud);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tbtn > * {
+  position: relative;
+  z-index: 1;
+}
+
+.tbtn > .tbtn__sweep {
+  position: absolute;
+  inset: -1px;
+  z-index: 0;
+  border-radius: 50%;
+  background: conic-gradient(rgba(9, 10, 15, 0.74) calc(var(--cd, 0) * 360deg), rgba(9, 10, 15, 0) 0);
+  pointer-events: none;
+}
+
+.tbtn__key {
+  font-size: 10px;
+  line-height: 1.1;
+  padding: 0 4px;
+  color: var(--ink);
+  background: var(--gold);
+  border: 1.5px solid var(--ink);
+  transform: skewX(-4deg);
+}
+
+.tbtn__icon {
+  font-size: 15px;
+  line-height: 1;
+  color: currentColor;
+}
+
+.tbtn__label {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 16px;
+  line-height: 1;
+  letter-spacing: 0.05em;
+  color: currentColor;
+}
+
+.tbtn:active {
+  filter: brightness(1.25);
+}
+
+.tbtn--siphon {
+  width: 72px;
+  height: 72px;
+}
+
+.tbtn--siphon.is-on {
+  color: var(--gold);
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px var(--ink), 0 0 20px rgba(255, 214, 0, 0.6), 3px 4px 0 var(--ink);
+  animation: tbtnSiphonPulse 1s ease-in-out infinite;
+}
+
+.tbtn--siphon.has-weak:not(.is-on) {
+  animation: tbtnWeakPulse 1.15s ease-in-out infinite;
+}
+
+.tbtn--ult {
+  width: 82px;
+  height: 82px;
+  color: var(--paper);
+}
+
+.tbtn--ult.is-ready {
+  color: var(--ult-color, var(--gold));
+  border-color: var(--ult-color, var(--gold));
+  box-shadow: 0 0 0 2px var(--ink), 0 0 18px rgba(255, 214, 0, 0.35), 3px 4px 0 var(--ink);
+}
+
+.tbtn--ult.is-empty {
+  color: var(--muted);
+}
+
+@keyframes tbtnSiphonPulse {
+  0%, 100% { box-shadow: 0 0 0 2px var(--ink), 0 0 14px rgba(255, 214, 0, 0.45), 3px 4px 0 var(--ink); }
+  50% { box-shadow: 0 0 0 2px var(--ink), 0 0 28px rgba(255, 214, 0, 0.78), 3px 4px 0 var(--ink); }
+}
+
+@keyframes tbtnWeakPulse {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(238, 242, 247, 0.08), 3px 4px 0 var(--ink); color: var(--gold); }
+  50% { box-shadow: 0 0 0 2px rgba(255, 214, 0, 0.55), 0 0 16px rgba(255, 214, 0, 0.4), 3px 4px 0 var(--ink); color: var(--gold); }
+}
+
+/* Landscape arc: SIPHON inner-left low, ULT higher on the right. */
+html[data-orient="landscape"] .tbtn--ult {
+  margin-bottom: 32px;
+}
+
+/* Portrait: tight lower-right cluster, above the safe-area inset. */
+html[data-orient="portrait"] .tbtns {
+  right: calc(12px + env(safe-area-inset-right));
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  gap: 8px;
+}
+
+html[data-orient="portrait"] .tbtn--siphon {
+  width: 68px;
+  height: 68px;
+}
+
+html[data-orient="portrait"] .tbtn--ult {
+  width: 74px;
+  height: 74px;
+}
+
+/* -------- mobile pause overlay -------- */
+
+.overlay--pause {
+  z-index: 36;
+  padding: calc(18px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+}
+
+.pause {
+  width: min(92vw, 460px);
+  padding: 22px 20px 18px;
+  text-align: center;
+  background: rgba(12, 14, 20, 0.96);
+  border: 3px solid var(--ink);
+  box-shadow: 6px 6px 0 var(--ink), 9px 9px 0 var(--gold);
+  transform: skewX(-2deg);
+}
+
+.pause > * {
+  transform: skewX(2deg);
+}
+
+.pause__eyebrow {
+  margin: 0 0 4px;
+  font-family: var(--font-hud);
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  color: var(--gold);
+}
+
+.pause__title {
+  margin: 0 0 14px;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(44px, 10vw, 66px);
+  line-height: 0.95;
+  color: var(--paper);
+  text-shadow: 3px 3px 0 var(--ink), 0 0 24px rgba(255, 214, 0, 0.25);
+}
+
+.pause__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(100%, 320px);
+  margin: 0 auto 12px;
+}
+
+.pause__actions .comic-btn {
+  width: 100%;
+  min-height: 48px;
+  touch-action: manipulation;
+}
+
+.pause .hint {
+  margin: 0;
+}
+
+/* -------- touch-mode HUD adjustments + tap targets (>= 44px) -------- */
+
+html[data-touch="on"] .wave-banner {
+  top: calc(48px + env(safe-area-inset-top));
+  max-width: min(84vw, 560px);
+}
+
+html[data-touch="on"][data-orient="portrait"] .wave-banner {
+  top: calc(78px + env(safe-area-inset-top));
+}
+
+html[data-touch="on"] .wave-banner span {
+  font-size: clamp(28px, 7.5vw, 44px);
+}
+
+html[data-touch="on"] .overlay {
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: calc(16px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));
+}
+
+html[data-touch="on"] .map-scroll,
+html[data-touch="on"] .armory {
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+html[data-touch="on"] .hub-tab,
+html[data-touch="on"] .hub-btn,
+html[data-touch="on"] .comic-btn,
+html[data-touch="on"] .armory-card__buy,
+html[data-touch="on"] .chip-user,
+html[data-touch="on"] .mute-btn,
+html[data-touch="on"] .map-jump,
+html[data-touch="on"] .popup__close,
+html[data-touch="on"] .upgrade-card {
+  min-height: 44px;
+  min-width: 44px;
+  touch-action: manipulation;
+}
+
+html[data-touch="on"] .comic-input {
+  min-height: 48px;
+}
+
+html[data-touch="on"] .map-node {
+  touch-action: manipulation;
+}
+
+html[data-touch="on"] .hub__top {
+  padding-top: calc(8px + env(safe-area-inset-top));
+  padding-left: calc(10px + env(safe-area-inset-left));
+  padding-right: calc(10px + env(safe-area-inset-right));
+}
+
+html[data-touch="on"] .entry,
+html[data-touch="on"] .popup {
+  padding-left: calc(16px + env(safe-area-inset-left));
+  padding-right: calc(16px + env(safe-area-inset-right));
+}
+
+/* -------- landscape-height tightening (short phones) -------- */
+
+@media (max-height: 460px) {
+  html[data-orient="landscape"] .tbtn--siphon { width: 64px; height: 64px; }
+  html[data-orient="landscape"] .tbtn--ult { width: 72px; height: 72px; margin-bottom: 24px; }
+  html[data-orient="landscape"] .tbtn__label { font-size: 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tbtn--siphon.is-on,
+  .tbtn--siphon.has-weak:not(.is-on) {
     animation: none !important;
   }
 }

@@ -26,6 +26,8 @@ export class Vfx {
     this.time = 0;
     this.w = 1280;
     this.h = 800;
+    this.centerX = 640;
+    this.centerY = 264;
     this.particles = [];
     this.words = [];
     this.rings = [];
@@ -40,6 +42,8 @@ export class Vfx {
   setViewport(w, h) {
     this.w = w;
     this.h = h;
+    this.centerX = w * 0.5;
+    this.centerY = h * 0.32;
     this.uiScale = clamp(Math.min(w, h) / 800, 0.7, 1.15);
   }
 
@@ -285,7 +289,7 @@ export class Vfx {
       return existing;
     }
     const word = {
-      text: label, x: this.w * 0.5, y: this.h * 0.34,
+      text: label, x: this.centerX, y: this.centerY,
       color, size: 104 * this.uiScale, rot: 0, t: 0, life, arc: true, priority: 4,
     };
     this.words.push(word);
@@ -557,7 +561,7 @@ export class Vfx {
         const widths = chars.map((c) => (ctx.measureText(c).width + gap));
         const total = widths.reduce((a, b) => a + b, 0);
         const R = total / 1.12; // radians of arc at the top of the circle
-        ctx.translate(this.w * 0.5, this.h * 0.34 + offsetY);
+        ctx.translate(w.x, w.y + offsetY);
         ctx.rotate(-0.035);
         ctx.scale(scale, scale);
         let cursor = -total / 2;

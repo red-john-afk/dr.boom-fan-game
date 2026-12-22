@@ -5,13 +5,14 @@
    additive stage lights, shadows, characters, labels, and a vignette.
    ========================================================================== */
 
-import { drawCharacter, drawCharacterLabel, drawMandala } from './characters.js';
+import { drawCharacter, drawCharacterLabel, drawMandala, CHARACTER_SCALE } from './characters.js';
 import { drawAllies } from './allies.js';
 
 const TAU = Math.PI * 2;
 const INK = '#090a0f';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const actorScale = (ch, fallback = 1) => (ch && ch.s ? ch.s : fallback) * CHARACTER_SCALE;
 
 // Mirrors PLAYER_BASE.dashCooldown in combat.js for the in-world reticle tick.
 const DASH_TICK_MAX = 1.5;
@@ -1068,42 +1069,43 @@ function drawArenaLights(ctx, chars, t) {
     let alpha;
     let radius;
     let lift;
+    const cs = actorScale(c);
     switch (c.id) {
       case 'doom':
         color = '#00e676';
         alpha = 0.105 + 0.025 * Math.sin(t * 2.6);
-        radius = 195 * c.s;
-        lift = 12 * c.s;
+        radius = 195 * cs;
+        lift = 12 * cs;
         break;
       case 'strange':
         color = '#ffd600';
         alpha = 0.05;
-        radius = 135 * c.s;
-        lift = 20 * c.s;
+        radius = 135 * cs;
+        lift = 20 * cs;
         break;
       case 'wanda':
         color = '#ff1744';
         alpha = 0.06;
-        radius = 145 * c.s;
-        lift = 18 * c.s;
+        radius = 145 * cs;
+        lift = 18 * cs;
         break;
       case 'thor':
         color = '#00e5ff';
         alpha = 0.05;
-        radius = 125 * c.s;
-        lift = 16 * c.s;
+        radius = 125 * cs;
+        lift = 16 * cs;
         break;
       case 'spider':
         color = '#ff1744';
         alpha = 0.032;
-        radius = 105 * c.s;
-        lift = 8 * c.s;
+        radius = 105 * cs;
+        lift = 8 * cs;
         break;
       default:
         color = '#4f7dff';
         alpha = 0.036;
-        radius = 100 * c.s;
-        lift = 8 * c.s;
+        radius = 100 * cs;
+        lift = 8 * cs;
     }
 
     ctx.save();
@@ -1125,7 +1127,7 @@ function drawArenaLights(ctx, chars, t) {
 
 /** Soft, grounded elliptical shadow under a character. */
 export function drawGroundShadow(ctx, c, t) {
-  const s = c.s;
+  const s = actorScale(c);
   const pulse = 1 + 0.025 * Math.sin(t * 2.1 + c.phase);
   const rx = c.shadowW * s * pulse;
   const ry = rx * 0.34;
@@ -1583,7 +1585,7 @@ function drawStrangeBeams(ctx, game, t) {
     if (e.dead || !e.beam) continue;
     const b = e.beam;
     const sx = e.x;
-    const sy = e.y - 104 * s;
+    const sy = e.y - 104 * actorScale(e);
     const ex = sx + Math.cos(b.angle) * len;
     const ey = sy + Math.sin(b.angle) * len;
     ctx.save();
@@ -1638,10 +1640,10 @@ function drawSiphonBeam(ctx, game, t) {
   const e = game.enemies.find((en) => en.id === game.siphonTargetId && !en.dead);
   if (!e) return;
   const s = game.scale;
-  const sx = P.x + P.facing * 22 * s;
-  const sy = P.y - 86 * s;
+  const sx = P.x + P.facing * 22 * actorScale(P);
+  const sy = P.y - 86 * actorScale(P);
   const ex = e.x;
-  const ey = e.y - e.data.bodyOffset * s;
+  const ey = e.y - e.data.bodyOffset * actorScale(e);
   const dx = ex - sx;
   const dy = ey - sy;
   const l = Math.hypot(dx, dy) || 1;
@@ -1723,7 +1725,7 @@ function drawGuard(ctx, game, t) {
   if (P.guardT <= 0) return;
   const s = game.scale;
   const cx = P.x;
-  const cy = P.y - 82 * s;
+  const cy = P.y - 82 * actorScale(P);
   const R = 64 * s;
   const fade = clamp(P.guardT / 0.45, 0, 1);
   ctx.save();
@@ -1840,11 +1842,11 @@ function drawMuzzles(ctx, game) {
 
 function drawEntryFlash(ctx, e, t) {
   if (e.spawnT <= 0) return;
-  const s = e.s;
+  const s = actorScale(e);
   const k = clamp(e.spawnT / 0.55, 0, 1);
   const col = e.data.color;
   const cy = e.y - e.data.bodyOffset * s;
-  const top = Math.max(0, cy - e.height * 1.5);
+  const top = Math.max(0, cy - e.height * 1.5 * CHARACTER_SCALE);
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   let g = ctx.createLinearGradient(0, top, 0, e.y);
@@ -1888,15 +1890,18 @@ function drawEnemyOverlays(ctx, game, t) {
   const P = game.player;
   for (const e of game.enemies) {
     if (e.dead) continue;
-    const fullH = e.height || e.data.height * e.s || 180;
-    const topY = e.y - fullH - 12;
+    // Overhead UI follows the 0.83x actor body proportionally.
+    const vs = actorScale(e);
+    const barS = Math.max(0.8, vs);
+    const fullH = (e.height || e.data.height || 180) * vs;
+    const topY = e.y - fullH - 10 * vs;
     const pct = clamp(e.hp / e.maxHp, 0, 1);
     // White/red/gold trail: Coven Witch marks lower the Siphon threshold to 50%.
     const weak = e.hp < e.maxHp * (e.markT > 0 ? 0.50 : 0.35);
 
     // HP bar: ink plate, skewed comic fill. Bosses get a wide phase bar.
-    const bw = e.isBoss ? clamp(e.s * 118, 104, 148) : clamp(e.s * 56, 44, 62);
-    const bh = e.isBoss ? 9 : 6;
+    const bw = e.isBoss ? clamp(vs * 118, 88, 148) : clamp(vs * 56, 40, 62);
+    const bh = (e.isBoss ? 9 : 6) * barS;
     ctx.save();
     ctx.translate(e.x, topY);
     ctx.transform(1, 0, -0.105, 1, 0, 0);
@@ -1918,7 +1923,7 @@ function drawEnemyOverlays(ctx, game, t) {
     if (e.isBoss && e.spawnT <= 0.2) {
       const tag = e.phase2 ? 'PHASE 2 // SECOND WIND' : 'STAGE BOSS';
       ctx.save();
-      ctx.translate(e.x, topY - 14);
+      ctx.translate(e.x, topY - 14 * barS);
       ctx.font = '11px "Archivo Black", "Arial Black", Arial, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -1934,9 +1939,9 @@ function drawEnemyOverlays(ctx, game, t) {
     // Coven Witch mark: violet hex ring signals a lowered Siphon threshold.
     if (e.markT > 0 && e.spawnT <= 0.2) {
       ctx.save();
-      ctx.translate(e.x, e.y - e.data.bodyOffset * e.s * 0.52);
+      ctx.translate(e.x, e.y - e.data.bodyOffset * vs * 0.52);
       ctx.rotate(t * 1.6 + e.phase);
-      const rr = 36 * e.s;
+      const rr = 36 * vs;
       ctx.beginPath();
       for (let k = 0; k < 6; k++) {
         const a = k * TAU / 6;
@@ -1956,10 +1961,10 @@ function drawEnemyOverlays(ctx, game, t) {
     const isTarget = game.siphonTargetId === e.id;
     if (P.siphonOn && !isTarget) continue;
 
-    const fs = clamp(e.s * 20, 17, 25);
+    const fs = clamp(vs * 20, 15, 25);
     const pulse = 1 + 0.075 * Math.sin(t * 8 + e.phase);
     ctx.save();
-    ctx.translate(e.x, topY - 26 - fs * 0.15);
+    ctx.translate(e.x, topY - 26 * barS - fs * 0.15);
     ctx.rotate(-0.05 + 0.03 * Math.sin(t * 3.2 + e.phase));
     ctx.scale(pulse, pulse);
     ctx.font = `${fs}px ${FONT_ACTION}`;
@@ -1978,9 +1983,9 @@ function drawEnemyOverlays(ctx, game, t) {
 
     if (isTarget) {
       const k = clamp(game.siphonCharge / P.siphonTimeReq, 0, 1);
-      const pbw = 78;
+      const pbw = 78 * barS;
       ctx.save();
-      ctx.translate(e.x, topY - 10);
+      ctx.translate(e.x, topY - 10 * barS);
       ctx.transform(1, 0, -0.105, 1, 0, 0);
       ctx.fillStyle = rgba(INK, 0.95);
       ctx.fillRect(-pbw / 2 - 3, -2, pbw + 8, 13);
@@ -2265,9 +2270,19 @@ export class ArenaRenderer {
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d', { alpha: false });
+    // w/h are WORLD units. viewW/viewH are CSS screen pixels.
     this.w = 0;
     this.h = 0;
     this.dpr = 1;
+    this.viewW = 0;
+    this.viewH = 0;
+    this.zoom = 1;
+    this.extraW = 1;
+    this.visW = 0;
+    this.visH = 0;
+    this.camX = 0;
+    this.camY = 0;
+    this.edgeInset = { top: 0, right: 0, bottom: 0, left: 0 };
     this.floor = null;
     this.decals = null;
     this.vignette = null;
@@ -2284,43 +2299,96 @@ export class ArenaRenderer {
     if (this.w && this.h) this.bake();
   }
 
-  resize(w, h, dpr) {
-    if (this.w === w && this.h === h && this.dpr === dpr && this.floor) return;
-    this.w = w;
-    this.h = h;
+  /**
+   * Size the canvas and the world camera. Default (desktop / landscape):
+   * zoom 1, world == viewport. Portrait touch mode passes zoom ~0.86 and
+   * extraW > 1: the same world->screen transform then feeds rendering, touch
+   * aim conversion and hit tests (hitboxes stay in world units).
+   */
+  resize(viewW, viewH, dpr, opts = {}) {
+    const zoom = clamp(opts.zoom || 1, 0.5, 1.25);
+    const extraW = Math.max(1, opts.extraW || 1);
+    const changed = this.viewW !== viewW || this.viewH !== viewH || this.dpr !== dpr
+      || this.zoom !== zoom || this.extraW !== extraW || !this.floor;
+
+    this.viewW = viewW;
+    this.viewH = viewH;
     this.dpr = dpr;
+    this.zoom = zoom;
+    this.extraW = extraW;
+    this.visW = viewW / zoom;
+    this.visH = viewH / zoom;
+    this.w = Math.max(1, Math.round(this.visW * extraW));
+    this.h = Math.max(1, Math.round(this.visH));
 
-    this.canvas.width = Math.max(1, Math.round(w * dpr));
-    this.canvas.height = Math.max(1, Math.round(h * dpr));
-    this.canvas.style.width = `${w}px`;
-    this.canvas.style.height = `${h}px`;
+    this.canvas.width = Math.max(1, Math.round(viewW * dpr));
+    this.canvas.height = Math.max(1, Math.round(viewH * dpr));
+    this.canvas.style.width = `${viewW}px`;
+    this.canvas.style.height = `${viewH}px`;
 
-    this.bake();
+    if (changed) this.bake();
+    else this.clampCamera(null);
+  }
+
+  /** Screen regions covered by mobile HUD chrome; edge arrows stay inside it. */
+  setEdgeInset(inset) {
+    this.edgeInset = inset
+      ? { top: inset.top || 0, right: inset.right || 0, bottom: inset.bottom || 0, left: inset.left || 0 }
+      : { top: 0, right: 0, bottom: 0, left: 0 };
+  }
+
+  /** CSS-pixel screen point -> world coordinates under the current camera. */
+  screenToWorld(sx, sy) {
+    return { x: sx / this.zoom + this.camX, y: sy / this.zoom + this.camY };
+  }
+
+  worldToScreen(wx, wy) {
+    return { x: (wx - this.camX) * this.zoom, y: (wy - this.camY) * this.zoom };
+  }
+
+  /** True when a world point sits inside the uncluttered playable viewport. */
+  isWorldVisible(wx, wy, margin = 0) {
+    const p = this.worldToScreen(wx, wy);
+    const ins = this.edgeInset;
+    return p.x >= ins.left + margin && p.x <= this.viewW - ins.right - margin
+      && p.y >= ins.top + margin && p.y <= this.viewH - ins.bottom - margin;
+  }
+
+  clampCamera(player) {
+    let camX = 0;
+    if (this.w > this.visW + 0.5) {
+      const focus = player ? player.x : this.w * 0.5;
+      camX = clamp(focus - this.visW * 0.5, 0, this.w - this.visW);
+    }
+    this.camX = camX;
+    this.camY = 0;
   }
 
   /** Bake the expensive layers once per viewport size. */
   bake() {
-    const { w, h, dpr } = this;
-    const pw = Math.max(1, Math.round(w * dpr));
-    const ph = Math.max(1, Math.round(h * dpr));
+    const { viewW, viewH, dpr, zoom, w, h } = this;
+    const pw = Math.max(1, Math.round(w * zoom * dpr));
+    const ph = Math.max(1, Math.round(h * zoom * dpr));
 
     this.floor = makeCanvas(pw, ph);
     let g = this.floor.getContext('2d');
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.setTransform(dpr * zoom, 0, 0, dpr * zoom, 0, 0);
     paintFloor(g, w, h, this.biome);
 
     this.decals = makeCanvas(pw, ph);
     g = this.decals.getContext('2d');
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.setTransform(dpr * zoom, 0, 0, dpr * zoom, 0, 0);
     paintDecals(g, w, h);
 
-    this.vignette = makeCanvas(pw, ph);
+    // Vignette and the enemy hit-flash scratch canvas stay in screen space.
+    const sw = Math.max(1, Math.round(viewW * dpr));
+    const sh = Math.max(1, Math.round(viewH * dpr));
+    this.vignette = makeCanvas(sw, sh);
     g = this.vignette.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    paintVignette(g, w, h);
+    paintVignette(g, viewW, viewH);
 
-    // Scratch canvas for the two-frame pure-white enemy hit flash.
-    this.flashCanvas = makeCanvas(pw, ph);
+    this.flashCanvas = makeCanvas(sw, sh);
     this.flashCtx = this.flashCanvas.getContext('2d');
   }
 
@@ -2336,7 +2404,7 @@ export class ArenaRenderer {
     };
 
     g.save();
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.setTransform(dpr * this.zoom, 0, 0, dpr * this.zoom, 0, 0);
     g.translate(x, y);
     g.scale(1, 0.56);
     g.rotate(rot === null ? rnd() * TAU : rot);
@@ -2405,13 +2473,13 @@ export class ArenaRenderer {
     g.clearRect(0, 0, this.decals.width, this.decals.height);
     g.restore();
     g.save();
-    g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    g.setTransform(this.dpr * this.zoom, 0, 0, this.dpr * this.zoom, 0, 0);
     paintDecals(g, this.w, this.h);
     g.restore();
   }
 
   drawFlashCharacter(ctx, c, t, dt) {
-    const { w, h, dpr } = this;
+    const { viewH, dpr, zoom, camX, camY } = this;
     const fl = this.flashCtx;
     if (!fl) {
       drawCharacter(ctx, c, t, dt);
@@ -2421,18 +2489,21 @@ export class ArenaRenderer {
     fl.globalCompositeOperation = 'source-over';
     fl.globalAlpha = 1;
     fl.clearRect(0, 0, this.flashCanvas.width, this.flashCanvas.height);
-    fl.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // Same world->screen transform as the main render pass.
+    fl.setTransform(dpr * zoom, 0, 0, dpr * zoom, -camX * dpr * zoom, -camY * dpr * zoom);
     drawCharacter(fl, c, t, dt);
     fl.setTransform(1, 0, 0, 1, 0, 0);
     fl.globalCompositeOperation = 'source-in';
     fl.fillStyle = '#ffffff';
     fl.fillRect(0, 0, this.flashCanvas.width, this.flashCanvas.height);
     fl.globalCompositeOperation = 'source-over';
-    ctx.drawImage(this.flashCanvas, 0, 0, w, h);
+    // Draw the screen-sized scratch canvas over the visible world rect while
+    // the caller's world transform is active.
+    ctx.drawImage(this.flashCanvas, camX, camY, this.visW, viewH / zoom);
   }
 
   render(state) {
-    const { ctx, w, h, dpr } = this;
+    const { ctx, viewW, viewH, dpr, zoom } = this;
     const { time, dt, game, vfx } = state;
     const enemies = state.enemies || (game ? game.enemies : []);
     const player = state.player || (game ? game.player : null);
@@ -2441,20 +2512,26 @@ export class ArenaRenderer {
     const sorted = chars.slice().sort((a, b) => a.y - b.y);
     const shake = vfx ? vfx.getShake() : { x: 0, y: 0 };
 
+    this.clampCamera(player);
+    const camX = this.camX;
+    const camY = this.camY;
+
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
     ctx.imageSmoothingEnabled = true;
     ctx.fillStyle = '#0e1016';
-    ctx.fillRect(0, 0, w, h);
+    ctx.fillRect(0, 0, viewW, viewH);
 
-    // Camera shake only moves the world layer.
+    // World layer: camera zoom + pan (plus shake) move the whole world.
     ctx.save();
     ctx.translate(shake.x, shake.y);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-camX, -camY);
 
     // Cached layers.
-    ctx.drawImage(this.floor, 0, 0, w, h);
-    ctx.drawImage(this.decals, 0, 0, w, h);
+    ctx.drawImage(this.floor, 0, 0, this.w, this.h);
+    ctx.drawImage(this.decals, 0, 0, this.w, this.h);
 
     if (game) {
       drawArenaLights(ctx, chars, time);
@@ -2495,22 +2572,115 @@ export class ArenaRenderer {
     if (vfx) vfx.drawWorld(ctx);
     ctx.restore();
 
-    // Subtle corner vignette above the action.
-    ctx.drawImage(this.vignette, 0, 0, w, h);
+    // Subtle corner vignette above the action (screen space).
+    ctx.drawImage(this.vignette, 0, 0, viewW, viewH);
 
     // Diegetic low-HP edge pulse.
     if (game && game.state === 'playing' && player && player.id === 'doom') {
-      drawLowHpPulse(ctx, w, h, player, time);
+      drawLowHpPulse(ctx, viewW, viewH, player, time);
     }
 
-    // Names and HP / STEAL overlays sit above the vignette.
-    for (const c of sorted) drawCharacterLabel(ctx, c, time);
+    // World-space UI overlays under the camera: boss nameplates, HP bars,
+    // [C] STEAL cues. Regular minions never get floating name pills.
+    ctx.save();
+    ctx.scale(zoom, zoom);
+    ctx.translate(-camX, -camY);
+    for (const c of sorted) {
+      if (c.isBoss && c.spawnT <= 0.2) drawCharacterLabel(ctx, c, time);
+    }
     if (game) drawEnemyOverlays(ctx, game, time);
+    ctx.restore();
 
     if (vfx) vfx.drawScreenFx(ctx);
-    if (game && game.state === 'playing' && player && player.id === 'doom') {
+
+    // Off-screen enemy chevrons pinned to the inner screen edge.
+    if (game) this.drawEdgeArrows(ctx, game, time);
+
+    // Desktop mouse crosshair reticle only; touch mode hides it.
+    if (game && game.state === 'playing' && player && player.id === 'doom' && !state.touch) {
+      ctx.save();
+      ctx.scale(zoom, zoom);
+      ctx.translate(-camX, -camY);
       drawReticle(ctx, state.aim, game, time);
+      ctx.restore();
     }
-    if (vfx) vfx.drawWords(ctx);
+
+    if (vfx) {
+      vfx.centerX = camX + this.visW * 0.5;
+      ctx.save();
+      ctx.scale(zoom, zoom);
+      ctx.translate(-camX, -camY);
+      vfx.drawWords(ctx);
+      ctx.restore();
+    }
+  }
+
+  /** Crisp crimson/gold comic chevrons for enemies outside the visible view. */
+  drawEdgeArrows(ctx, game, t) {
+    const { viewW, viewH, zoom, camX, camY } = this;
+    const ins = this.edgeInset;
+    const pad = 16;
+    const x0 = ins.left + pad;
+    const x1 = viewW - ins.right - pad;
+    const y0 = ins.top + pad;
+    const y1 = viewH - ins.bottom - pad;
+    if (x1 <= x0 + 8 || y1 <= y0 + 8) return;
+    const cx = (x0 + x1) * 0.5;
+    const cy = (y0 + y1) * 0.5;
+    ctx.save();
+    ctx.lineJoin = 'round';
+    for (const e of game.enemies) {
+      if (!e || e.dead || e.spawnT > 0.2) continue;
+      const vs = (e.s || game.scale) * CHARACTER_SCALE;
+      const wx = e.x;
+      const wy = e.y - e.data.bodyOffset * vs * 0.8;
+      const sx = (wx - camX) * zoom;
+      const sy = (wy - camY) * zoom;
+      if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1) continue;
+      const dx = sx - cx;
+      const dy = sy - cy;
+      if (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001) continue;
+      let tEdge = Infinity;
+      if (dx > 0) tEdge = Math.min(tEdge, (x1 - cx) / dx);
+      else if (dx < 0) tEdge = Math.min(tEdge, (x0 - cx) / dx);
+      if (dy > 0) tEdge = Math.min(tEdge, (y1 - cy) / dy);
+      else if (dy < 0) tEdge = Math.min(tEdge, (y0 - cy) / dy);
+      if (!Number.isFinite(tEdge) || tEdge <= 0) continue;
+      const px = cx + dx * tEdge;
+      const py = cy + dy * tEdge;
+      const ang = Math.atan2(dy, dx);
+      const pulse = 1 + 0.1 * Math.sin(t * 8 + (e.phase || 0));
+      const gold = !!e.isBoss;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(ang);
+      ctx.scale(pulse, pulse);
+      // Ink silhouette, hard shadow, then crimson (or gold for bosses) wedge.
+      ctx.beginPath();
+      ctx.moveTo(14, 0);
+      ctx.lineTo(-8, -9.5);
+      ctx.lineTo(-3, 0);
+      ctx.lineTo(-8, 9.5);
+      ctx.closePath();
+      ctx.fillStyle = rgba(INK, 0.9);
+      ctx.save();
+      ctx.translate(2, 2.4);
+      ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = gold ? '#ffd600' : '#ff1744';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(7, 0);
+      ctx.lineTo(-1, -4);
+      ctx.lineTo(-1, 4);
+      ctx.closePath();
+      ctx.fillStyle = gold ? '#fff3b0' : '#ffe57f';
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
   }
 }

@@ -8,6 +8,8 @@ import { Vfx } from './vfx.js';
 import { Sfx } from './audio.js';
 import { CombatGame } from './combat.js';
 import { ensureProfile, saveProfile, listProfiles, cleanUsername } from './storage.js';
+import { MobileControls, MOBILE_TUNING } from './mobile.js';
+import { CHARACTER_SCALE } from './characters.js';
 import {
   CHAPTERS, CAMPAIGN_NODES, TOTAL_NODES, MAX_PLAYABLE_NODE,
   getNode, getChapter, getNodeState, canPlayNode, rankTitle, computeLoadout,
@@ -51,6 +53,9 @@ const el = {
   mapDecor: $('mapDecor'), mapNodes: $('mapNodes'), myPositionBtn: $('myPositionBtn'),
   armoryScroll: $('armoryScroll'), armoryGrid: $('armoryGrid'), armoryShards: $('armoryShards'),
   nodePopup: $('nodePopup'), popupCard: $('popupCard'), popupBackdrop: $('popupBackdrop'),
+  mobileUi: $('mobileUi'),
+  pauseOverlay: $('pauseOverlay'), pauseResumeBtn: $('pauseResumeBtn'), pauseRetryBtn: $('pauseRetryBtn'),
+  pauseMapBtn: $('pauseMapBtn'), pauseMuteBtn: $('pauseMuteBtn'),
 };
 
 /* ------------------------------ state ---------------------------------- */
@@ -67,6 +72,8 @@ const pressed = new Set();
 const pointer = { x: 0, y: 0, has: false, clientX: 0, clientY: 0 };
 let firing = false;
 let game = null;
+let mobile = null;
+let paused = false;
 let viewW = 0;
 let viewH = 0;
 let lastTime = 0;
@@ -200,6 +207,26 @@ function updateHud(dt = 0) {
   el.slotUlt.style.setProperty('--cd', String(ult && !ultReady ? clamp(game.ultCd / Math.max(0.001, game.ultCdMax), 0, 1) : 0));
   el.slotUlt.classList.toggle('is-ready', ultReady);
   el.slotUlt.classList.toggle('is-empty', !ultReady);
+
+  // Mobile top bar + touch action buttons (touch devices only).
+  if (mobile && mobile.isTouch()) {
+    const gs = game.scale || 1;
+    const anyWeak = game.enemies.some((e) => {
+      if (e.dead || e.spawnT > 0.2) return false;
+      if (!(e.hp < e.maxHp * 0.35)) return false;
+      const vs = (e.s || gs) * CHARACTER_SCALE;
+      return renderer.isWorldVisible(e.x, e.y - e.data.bodyOffset * vs);
+    });
+    mobile.updateHud({
+      hpPct, hpTrailPct, xpPct,
+      node: pad2(activeStage ? activeStage.id : 1),
+      foes: foesText, intermission,
+      score: game.score, ns: game.nsEarned || 0,
+      siphoning, anyWeak,
+      ult: ult ? { name: String(ult.name).split(' ')[0], ready: ultReady, cd: game.ultCd, cdMax: game.ultCdMax, color: ult.color } : null,
+      allies: { bot: hasBot, witch: hasWitch, duo: hasBot && hasWitch },
+    });
+  }
 }
 
 /* ------------------------------ banners + cards ------------------------- */
@@ -242,6 +269,7 @@ function renderUpgradeCards(offers, level, pending) {
 function showLevelUp(offers, level, pending) {
   pressed.clear();
   firing = false;
+  if (mobile) mobile.clearTouches();
   el.levelUp.hidden = false;
   renderUpgradeCards(offers, level, pending);
 }
@@ -260,13 +288,42 @@ function pickUpgrade(id) {
 
 function toggleMute() {
   const muted = audio.toggleMute();
-  for (const [btn, icon] of [[el.muteBtn, el.muteIcon], [el.wtMute, el.wtMuteIcon]]) {
+  for (const [btn, icon] of [[el.muteBtn, el.muteIcon], [el.wtMute, el.wtMuteIcon], [$('mMuteBtn'), $('mMuteIcon')]]) {
     if (!btn || !icon) continue;
     btn.setAttribute('aria-pressed', String(muted));
     btn.setAttribute('aria-label', muted ? 'Sound off. Toggle sound (M)' : 'Sound on. Toggle sound (M)');
     btn.classList.toggle('is-muted', muted);
     icon.innerHTML = muted ? '&#9834;&#10005;' : '&#9835;';
   }
+  if (el.pauseMuteBtn) {
+    el.pauseMuteBtn.setAttribute('aria-pressed', String(muted));
+    el.pauseMuteBtn.textContent = muted ? 'MUTE: ON' : 'MUTE: OFF';
+  }
+}
+
+/* ------------------------------ mobile UI ------------------------------ */
+
+function syncMobileVisibility() {
+  if (!el.mobileUi) return;
+  el.mobileUi.hidden = !(mobile && mobile.isTouch() && screen === 'stage');
+}
+
+function openPause() {
+  if (screen !== 'stage' || !game || game.state !== 'playing' || paused) return;
+  paused = true;
+  pressed.clear();
+  firing = false;
+  if (mobile) mobile.clearTouches();
+  audio.setSiphonHum(false, 0);
+  if (el.pauseMapBtn) el.pauseMapBtn.hidden = !(profile && activeStage);
+  el.pauseOverlay.hidden = false;
+}
+
+function closePause() {
+  if (!paused) return;
+  paused = false;
+  el.pauseOverlay.hidden = true;
+  lastTime = 0;
 }
 
 /* ------------------------------ helpers -------------------------------- */
@@ -281,10 +338,13 @@ function setScreen(name) {
   el.warTable.hidden = name !== 'hub';
   el.hud.hidden = name !== 'stage';
   if (name !== 'stage') {
+    closePause();
     el.resultOverlay.hidden = true;
     el.levelUp.hidden = true;
     el.waveBanner.classList.remove('show');
+    if (mobile) mobile.clearTouches();
   }
+  syncMobileVisibility();
 }
 
 function syncTopbar() {
@@ -572,6 +632,8 @@ function stopStage() {
   stageEnded = false;
   firing = false;
   pressed.clear();
+  closePause();
+  if (mobile) mobile.clearTouches();
   clearTimeout(bannerTimer);
   el.waveBanner.classList.remove('show');
   el.levelUp.hidden = true;
@@ -591,6 +653,7 @@ function launchStage(id) {
   stageEnded = false;
   audio.unlock();
   setScreen('stage');
+  if (mobile) mobile.clearTouches();
   vfx.clear();
   renderer.setBiome(node.biome);
   renderer.resetDecals();
@@ -598,7 +661,8 @@ function launchStage(id) {
   hpTrailPct = 100;
   const loadout = computeLoadout(profile);
   game.loadStage(node, loadout);
-  game.resize(viewW, viewH);
+  game.resize(renderer.w, renderer.h);
+  if (mobile) mobile.layout();
   lastTime = 0;
   updateHud(0);
 }
@@ -608,6 +672,8 @@ function handleStageEnd(won, stats) {
   stageEnded = true;
   pressed.clear();
   firing = false;
+  closePause();
+  if (mobile) mobile.clearTouches();
   el.levelUp.hidden = true;
   audio.setSiphonHum(false, 0);
   const outcome = resolveStageResult(profile, activeStage, won, stats);
@@ -648,13 +714,21 @@ function resize() {
   viewW = Math.max(320, window.innerWidth);
   viewH = Math.max(320, window.innerHeight);
   const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-  renderer.resize(viewW, viewH, dpr);
-  vfx.setViewport(viewW, viewH);
-  if (game) game.resize(viewW, viewH);
+  if (mobile) mobile.layout();
+  // Portrait touch framing: zoom the world camera out to 0.86 and widen the
+  // arena slightly so flanking stays playable. One shared transform feeds
+  // canvas rendering, touch aim conversion and world-space hitboxes.
+  const portraitTouch = !!(mobile && mobile.isTouch() && mobile.isPortrait());
+  const zoom = portraitTouch ? MOBILE_TUNING.PORTRAIT_ZOOM : 1;
+  const extraW = portraitTouch ? MOBILE_TUNING.PORTRAIT_EXTRA_W : 1;
+  renderer.resize(viewW, viewH, dpr, { zoom, extraW });
+  renderer.setEdgeInset(mobile && mobile.isTouch() ? mobile.getHudInsets() : null);
+  vfx.setViewport(renderer.w, renderer.h);
+  if (game) game.resize(renderer.w, renderer.h);
   if (pointer.has) applyPointer();
   else {
-    pointer.x = viewW * 0.68;
-    pointer.y = viewH * 0.42;
+    pointer.x = renderer.w * 0.68;
+    pointer.y = renderer.h * 0.42;
   }
   if (screen === 'hub' && hubTab === 'map') scheduleMapRelayout();
 }
@@ -790,6 +864,12 @@ window.addEventListener('keydown', (event) => {
   }
   if (!game) return;
 
+  // Paused (mobile pause overlay): only Escape resumes.
+  if (paused) {
+    if (code === 'Escape') closePause();
+    return;
+  }
+
   // Result overlay (victory / defeat) open: Enter = next or retry, R = retry, Esc = map.
   if (!el.resultOverlay.hidden) {
     if (code === 'Enter' || code === 'KeyR') {
@@ -847,8 +927,11 @@ window.addEventListener('keyup', (event) => {
 
 function applyPointer() {
   const r = canvas.getBoundingClientRect();
-  pointer.x = clamp(pointer.clientX - r.left, 0, viewW);
-  pointer.y = clamp(pointer.clientY - r.top, 0, viewH);
+  const sx = clamp(pointer.clientX - r.left, 0, viewW);
+  const sy = clamp(pointer.clientY - r.top, 0, viewH);
+  // Screen -> world through the active camera (identity on desktop).
+  pointer.x = sx / renderer.zoom + renderer.camX;
+  pointer.y = sy / renderer.zoom + renderer.camY;
   pointer.has = true;
 }
 
@@ -863,6 +946,8 @@ window.addEventListener('pointerdown', () => audio.unlock(), { capture: true, pa
 
 canvas.addEventListener('pointerdown', (event) => {
   audio.unlock();
+  // Touch input belongs to mobile.js; never let a first touch fire a left click.
+  if (event.pointerType === 'touch' && mobile && mobile.isTouch()) return;
   setPointer(event);
   if (screen !== 'stage' || !game) return;
   if (event.button === 0) {
@@ -883,16 +968,19 @@ window.addEventListener('contextmenu', (event) => event.preventDefault());
 window.addEventListener('blur', () => {
   pressed.clear();
   firing = false;
+  if (mobile) mobile.clearTouches();
 });
 window.addEventListener('pagehide', () => {
   pressed.clear();
   firing = false;
+  if (mobile) mobile.clearTouches();
 });
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     pressed.clear();
     firing = false;
+    if (mobile) mobile.clearTouches();
     lastTime = 0;
   }
 });
@@ -918,42 +1006,122 @@ function readMove() {
   return { ix, iy };
 }
 
+/** Touch smart auto-aim: nearest visible hero, slight priority to <35% HP. */
+function autoAim(P) {
+  const gs = game.scale || 1;
+  const ps = (P.s || gs) * CHARACTER_SCALE;
+  const mzY = P.y - 84 * ps;
+  let best = null;
+  let bestScore = Infinity;
+  for (const e of game.enemies) {
+    if (e.dead || e.spawnT > 0.2) continue;
+    const es = (e.s || gs) * CHARACTER_SCALE;
+    const ex = e.x;
+    const ey = e.y - e.data.bodyOffset * es;
+    const visible = renderer.isWorldVisible(ex, ey, 10);
+    let d = Math.hypot(ex - P.x, ey - mzY);
+    if (e.hp < e.maxHp * 0.35) d *= 0.8; // Siphon-ready heroes get slight priority
+    if (!visible) d *= 3; // prefer targets inside the visible viewport
+    if (d < bestScore) { bestScore = d; best = e; }
+  }
+  if (best) {
+    const es = (best.s || gs) * CHARACTER_SCALE;
+    return { x: best.x, y: best.y - best.data.bodyOffset * es * 0.8 };
+  }
+  return { x: P.x + P.facing * 260 * gs, y: P.y - 105 * gs };
+}
+
 function frame(now) {
   if (!lastTime) lastTime = now;
   let dt = (now - lastTime) / 1000;
   lastTime = now;
   if (!Number.isFinite(dt) || dt < 0) dt = 0;
   dt = Math.min(dt, 0.05);
-  elapsed += dt;
+  if (!paused) elapsed += dt;
 
   if (screen === 'stage' && game) {
-    // VFX and hit-stop timers keep ticking even while simulation is frozen.
-    vfx.update(dt);
     const P = game.player;
-    const { ix, iy } = game.state === 'playing' ? readMove() : { ix: 0, iy: 0 };
-    const aim = pointer.has
-      ? { x: pointer.x, y: pointer.y }
-      : { x: P.x + P.facing * 260, y: P.y - 105 * game.scale };
-
-    if (game.state === 'playing' && !vfx.isHitStopped()) {
-      game.update(dt, {
-        moveX: ix,
-        moveY: iy,
-        aimX: aim.x,
-        aimY: aim.y,
-        firing: firing && game.state === 'playing',
-      });
+    let aim;
+    if (!paused) {
+      // VFX and hit-stop timers keep ticking even while simulation is frozen.
+      vfx.update(dt);
+      if (mobile && mobile.isTouch()) {
+        // Touch controls: joystick walk, smart auto-aim with 2nd-finger override.
+        const mv = game.state === 'playing' ? mobile.getMove() : { ix: 0, iy: 0 };
+        const override = mobile.getAimOverride();
+        aim = override || autoAim(P);
+        const autoFire = game.state === 'playing' && !P.siphonOn;
+        if (game.state === 'playing' && !vfx.isHitStopped()) {
+          game.update(dt, {
+            moveX: mv.ix,
+            moveY: mv.iy,
+            aimX: aim.x,
+            aimY: aim.y,
+            firing: autoFire,
+          });
+        }
+      } else {
+        // Desktop path: unchanged keyboard + mouse controls.
+        const { ix, iy } = game.state === 'playing' ? readMove() : { ix: 0, iy: 0 };
+        aim = pointer.has
+          ? { x: pointer.x, y: pointer.y }
+          : { x: P.x + P.facing * 260, y: P.y - 105 * game.scale };
+        if (game.state === 'playing' && !vfx.isHitStopped()) {
+          game.update(dt, {
+            moveX: ix,
+            moveY: iy,
+            aimX: aim.x,
+            aimY: aim.y,
+            firing: firing && game.state === 'playing',
+          });
+        }
+      }
+      if (game.state !== 'playing') audio.setSiphonHum(false, 0);
+    } else {
+      aim = pointer.has
+        ? { x: pointer.x, y: pointer.y }
+        : { x: P.x + P.facing * 260, y: P.y - 105 * game.scale };
     }
-    if (game.state !== 'playing') audio.setSiphonHum(false, 0);
 
-    renderer.render({ time: elapsed, dt, game, vfx, aim });
+    const touch = !!(mobile && mobile.isTouch());
+    renderer.render({ time: elapsed, dt: paused ? 0 : dt, game, vfx, aim, touch });
     updateHud(dt);
+    if (mobile) mobile.render(paused ? 0 : dt);
   }
 
   requestAnimationFrame(frame);
 }
 
+/* ------------------------------ pause overlay -------------------------- */
+
+if (el.pauseResumeBtn) {
+  el.pauseResumeBtn.addEventListener('click', () => { audio.unlock(); closePause(); });
+}
+if (el.pauseRetryBtn) {
+  el.pauseRetryBtn.addEventListener('click', () => {
+    audio.unlock();
+    closePause();
+    if (activeStage) launchStage(activeStage.id);
+  });
+}
+if (el.pauseMapBtn) {
+  el.pauseMapBtn.addEventListener('click', () => { audio.unlock(); closePause(); openHub('map', true); });
+}
+if (el.pauseMuteBtn) {
+  el.pauseMuteBtn.addEventListener('click', () => { audio.unlock(); toggleMute(); });
+}
+
 /* ------------------------------ boot ----------------------------------- */
+
+mobile = new MobileControls({
+  renderer,
+  audio,
+  getGame: () => game,
+  getScreen: () => screen,
+  onTouchMode: () => { syncMobileVisibility(); scheduleResize(); },
+  onPauseRequest: () => openPause(),
+  onToggleMute: () => toggleMute(),
+});
 
 resize();
 game = new CombatGame({
@@ -966,6 +1134,6 @@ game = new CombatGame({
     onGameOver: (stats) => handleStageEnd(false, stats),
   },
 });
-game.resize(viewW, viewH);
+game.resize(renderer.w, renderer.h);
 requestAnimationFrame(frame);
 openEntry();

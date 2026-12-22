@@ -10,6 +10,12 @@ const FONT_HUD = '"Archivo Black", "Arial Black", Arial, sans-serif';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
+/** Unified combat-actor scale. Every sprite AND its gameplay metrics use 0.83. */
+export const CHARACTER_SCALE = 0.83;
+
+/** Visual/local scale for a hero: world scale times the shared actor factor. */
+const actorScale = (ch) => ch.s * CHARACTER_SCALE;
+
 function rgba(hex, alpha) {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
@@ -262,15 +268,16 @@ const CAPE_NODES = 8;
 const CAPE_SEGMENT = 23.5; // local units
 
 function capeAnchor(ch) {
+  const ds = actorScale(ch);
   const bob = Math.sin(ch.walkPhase) * 2.2 * ch.moving;
   return {
-    x: ch.x - ch.facing * 22 * ch.s,
-    y: ch.y - 172 * ch.s + bob * ch.s,
+    x: ch.x - ch.facing * 22 * ds,
+    y: ch.y - 172 * ds + bob * ds,
   };
 }
 
 export function resetDoomCape(ch) {
-  const s = ch.s;
+  const s = actorScale(ch);
   const a = capeAnchor(ch);
   const len = CAPE_SEGMENT * s;
   const nodes = [];
@@ -286,7 +293,7 @@ export function resetDoomCape(ch) {
 
 export function updateDoomCape(ch, dt, t) {
   if (!ch.cape) resetDoomCape(ch);
-  const s = ch.s;
+  const s = actorScale(ch);
   const { nodes, prev, len } = ch.cape;
   const a = capeAnchor(ch);
   const steps = 2;
@@ -337,7 +344,7 @@ export function updateDoomCape(ch, dt, t) {
 
 function drawDoomCape(ctx, ch, t) {
   if (!ch.cape) return;
-  const s = ch.s;
+  const s = actorScale(ch);
   const pts = ch.cape.nodes.map((n) => ({ x: (n.x - ch.x) / s, y: (n.y - ch.y) / s }));
   const N = pts.length;
   const half = [32, 36, 35, 32, 27, 21, 14, 6];
@@ -2258,9 +2265,12 @@ export function drawCharacter(ctx, ch, t, dt) {
   if (!draw) return;
   const breathe = Math.sin(t * 2.1 + ch.phase);
 
+  // Unified 0.83x character scale. Line widths inside every drawer scale with
+  // the context, so the thick #090a0f comic ink stays crisp and proportional.
+  const ds = actorScale(ch);
   ctx.save();
   ctx.translate(ch.x, ch.y);
-  ctx.scale(ch.s, ch.s);
+  ctx.scale(ds, ds);
   // Squash / stretch breathing, anchored at the feet.
   ctx.scale(1 - breathe * 0.011, 1 + breathe * 0.015);
   draw(ctx, ch, t, dt);
@@ -2269,7 +2279,8 @@ export function drawCharacter(ctx, ch, t, dt) {
 
 /** Small skewed nameplate hovering just below each character. */
 export function drawCharacterLabel(ctx, ch, t) {
-  const compact = ch.s < 0.56;
+  const vs = actorScale(ch);
+  const compact = vs < 0.56;
   const fontSize = compact ? 9.5 : 11;
   const font = `900 ${fontSize}px ${FONT_HUD}`;
 
@@ -2285,7 +2296,7 @@ export function drawCharacterLabel(ctx, ch, t) {
   const h = compact ? 19 : 22;
   const w = tw + padL + padR + extra;
   const bob = Math.sin(t * 1.7 + ch.phase) * 1.6;
-  const y = ch.y + 17 + 9 * ch.s + bob;
+  const y = ch.y + 15 + 9 * vs + bob;
 
   ctx.translate(ch.x, y);
   ctx.transform(1, 0, -0.105, 1, 0, 0);

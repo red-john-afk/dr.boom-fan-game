@@ -4,9 +4,14 @@
    their ground point (x, y), while projectiles and beams live in screen space.
    ========================================================================== */
 
-import { createHero, updateDoomCape, resetDoomCape } from './characters.js';
+import { createHero, updateDoomCape, resetDoomCape, CHARACTER_SCALE } from './characters.js';
 import { createAllies, updateAllies } from './allies.js';
 import { CAMPAIGN_NODES, DEFAULT_LOADOUT, NS_RULES } from './campaign.js';
+import { haptic, hapticKill } from './mobile.js';
+
+// Actor scale helper: gameplay offsets tied to a character body use s * 0.83.
+const CS = CHARACTER_SCALE;
+const actorS = (ch, fallback = 1) => (ch && ch.s ? ch.s : fallback) * CS;
 
 const TAU = Math.PI * 2;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -572,7 +577,7 @@ export class CombatGame {
     if (this.ultCd > 0) this.ultCd = Math.max(0, this.ultCd - dt);
 
     const aimX = Number.isFinite(input.aimX) ? input.aimX : P.x + P.facing * 220;
-    const aimY = Number.isFinite(input.aimY) ? input.aimY : P.y - 90 * s;
+    const aimY = Number.isFinite(input.aimY) ? input.aimY : P.y - 90 * s * CS;
     P.facing = aimX >= P.x ? 1 : -1;
     this.aimX = aimX;
     this.aimY = aimY;
@@ -596,7 +601,7 @@ export class CombatGame {
       if (P.dashDmg > 0) {
         for (const e of this.enemies) {
           if (e.dead || P.dashHit.has(e.id)) continue;
-          if (Math.hypot(e.x - P.x, e.y - P.y) < (72 + e.data.radius * 0.5) * s) {
+          if (Math.hypot(e.x - P.x, e.y - P.y) < (72 + e.data.radius * 0.5 * CS) * s) {
             P.dashHit.add(e.id);
             const ang = Math.atan2(e.y - P.y, e.x - P.x);
             this.hurtEnemy(e, P.dashDmg * this.heroDmg, Math.cos(ang), Math.sin(ang), { knock: 330 });
@@ -659,7 +664,7 @@ export class CombatGame {
         if (e.dead) continue;
         const nextHit = P.guardHitT.get(e.id) || 0;
         if (nextHit > this.time) continue;
-        if (Math.hypot(e.x - P.x, e.y - P.y) < (68 + e.data.radius * 0.5) * s) {
+        if (Math.hypot(e.x - P.x, e.y - P.y) < (68 + e.data.radius * 0.5 * CS) * s) {
           P.guardHitT.set(e.id, this.time + 0.5);
           const ang = Math.atan2(e.y - P.y, e.x - P.x);
           this.hurtEnemy(e, 16 * this.heroDmg, Math.cos(ang), Math.sin(ang), { knock: 340 });
@@ -679,10 +684,12 @@ export class CombatGame {
     const spreadMul = twinSpread ? 0.70 : 1;
     const tier = P.boltTier || 0;
 
-    const muzzleY = P.y - 84 * s;
+    // Gauntlet muzzles follow the 0.83x Doom body.
+    const as = s * CS;
+    const muzzleY = P.y - 84 * as;
     let baseAim = null;
     for (const side of sides) {
-      const mx = P.x + side * 52 * s;
+      const mx = P.x + side * 52 * as;
       const my = muzzleY;
       const aim = Math.atan2(aimY - my, aimX - mx) + (twinSpread ? side * 0.055 : 0);
       if (baseAim === null) baseAim = aim;
@@ -710,13 +717,18 @@ export class CombatGame {
     this.vfx.addShake(0.85, 0.05, -Math.cos(baseAim), -Math.sin(baseAim));
   }
 
-  requestDash() {
+  /**
+   * Power Dash. Optional (dirX, dirY) override lets the touch joystick dash
+   * along its exact pull angle. On cooldown or mid-dash this is a clean,
+   * silent no-op: no velocity wipe, no lockout timer, no input cancel.
+   */
+  requestDash(dirX = null, dirY = null) {
     if (this.state !== 'playing') return false;
     const P = this.player;
     if (P.dashCd > 0 || P.dashT > 0) return false;
 
-    let dx = this.moveX;
-    let dy = this.moveY;
+    let dx = Number.isFinite(dirX) ? dirX : this.moveX;
+    let dy = Number.isFinite(dirY) ? dirY : this.moveY;
     if (Math.hypot(dx, dy) < 0.1) {
       dx = P.facing;
       dy = 0;
@@ -771,6 +783,7 @@ export class CombatGame {
     }
 
     const s = this.scale;
+    const as = s * CS;
     const range = 520 * s * (P.siphonRangeMult || 1);
     let best = null;
     let bestD = Infinity;
@@ -794,6 +807,7 @@ export class CombatGame {
     if (this.siphonTargetId !== best.id) {
       this.siphonTargetId = best.id;
       this.siphonCharge = 0;
+      haptic(12); // Siphon lock tick
     }
     this.siphonCharge += dt;
     const k = clamp(this.siphonCharge / P.siphonTimeReq, 0, 1);
@@ -804,10 +818,10 @@ export class CombatGame {
     if (this.siphonFxT <= 0) {
       this.siphonFxT = 0.055;
       const ang = rand(0, TAU);
-      const rr = rand(8, 34) * s;
+      const rr = rand(8, 34) * as;
       const tx = best.x + Math.cos(ang) * rr;
-      const ty = best.y - (best.data.bodyOffset + Math.sin(ang) * rr) * s;
-      const dir = Math.atan2(P.y - 82 * s - ty, P.x - tx);
+      const ty = best.y - (best.data.bodyOffset + Math.sin(ang) * rr) * actorS(best, s);
+      const dir = Math.atan2(P.y - 82 * as - ty, P.x - tx);
       this.vfx.spawnSparks(tx, ty, {
         color: pick(['#ffd600', '#00e676', '#fff3b0']), count: 1, speed: 230, dir, spread: 0.25,
         life: [0.17, 0.3], size: [1.8, 3.0], gravity: 0,
@@ -820,6 +834,8 @@ export class CombatGame {
   stealPower(e) {
     const P = this.player;
     const s = this.scale;
+    const as = s * CS;
+    const es = actorS(e, s);
     const power = STOLEN_POWERS[e.type];
     if (!power) return;
 
@@ -850,11 +866,11 @@ export class CombatGame {
     vfx.spawnRing(P.x, P.y, { r0: 10 * s, r1: 250 * s, color: '#00e676', dur: 0.56, width: 9, flat: true });
     vfx.spawnRing(e.x, e.y, { r0: 12 * s, r1: 230 * s, color: '#ffd600', dur: 0.56, width: 8, flat: true });
     vfx.spawnRing(e.x, e.y, { r0: 8 * s, r1: 160 * s, color: '#00e676', dur: 0.42, width: 7, flat: true });
-    vfx.spawnBurst(e.x, e.y - 80 * s, '#ffd600', 34, 1.35);
-    vfx.spawnBurst(P.x, P.y - 90 * s, '#00e676', 26, 1.15);
-    vfx.spawnSmoke(e.x, e.y - 50 * s, { count: 8, size: 20 });
-    vfx.spawnBolt(e.x, e.y - 130 * s, P.x, P.y - 100 * s, { color: '#ffd600', life: 0.35, width: 5 });
-    vfx.spawnBolt(e.x, e.y - 130 * s, P.x, P.y - 100 * s, { color: '#00e676', life: 0.3, width: 3 });
+    vfx.spawnBurst(e.x, e.y - 80 * es, '#ffd600', 34, 1.35);
+    vfx.spawnBurst(P.x, P.y - 90 * as, '#00e676', 26, 1.15);
+    vfx.spawnSmoke(e.x, e.y - 50 * es, { count: 8, size: 20 });
+    vfx.spawnBolt(e.x, e.y - 130 * es, P.x, P.y - 100 * as, { color: '#ffd600', life: 0.35, width: 5 });
+    vfx.spawnBolt(e.x, e.y - 130 * es, P.x, P.y - 100 * as, { color: '#00e676', life: 0.3, width: 3 });
     vfx.flashScreen('#ffd600', 0.34, 0.36);
     vfx.hitStop(60);
     vfx.addShake(17, 0.55, (e.x - P.x) / 200, (e.y - P.y) / 200);
@@ -862,6 +878,7 @@ export class CombatGame {
     this.renderer.addScorch(e.x, e.y, 86 * s, { seed: this.nextId++ });
     this.renderer.addScorch(P.x, P.y, 46 * s, { seed: this.nextId++ });
     this.audio.playSteal();
+    haptic([30, 20, 55]); // POWER STOLEN!
   }
 
   triggerUltimate() {
@@ -1111,6 +1128,7 @@ export class CombatGame {
     this.vfx.spawnSparks(P.x, P.y - 90 * s, { color: '#ff1744', count: 8, speed: 260 });
     this.vfx.spawnShards(P.x, P.y - 80 * s, { colors: ['#ff1744', '#ffd600'], count: 5, speed: 240 });
     this.audio.playHurt();
+    haptic(18);
 
     if (P.hp <= 0) this.gameOver();
     return true;
@@ -1316,25 +1334,55 @@ export class CombatGame {
       e.y = clamp(e.y, b.minY, b.maxY);
     }
 
-    // Soft separation so heroes do not stack on one point.
+    // Soft pairwise separation so heroes fan out around Doom instead of
+    // stacking into one blob. Radii use the 0.83x actor scale; a small
+    // velocity nudge makes the pushback read as motion, not teleporting.
     for (let i = 0; i < this.enemies.length; i++) {
       const a = this.enemies[i];
       if (a.dead) continue;
+      const ar = a.data.radius * actorS(a, s);
       for (let j = i + 1; j < this.enemies.length; j++) {
         const c = this.enemies[j];
         if (c.dead) continue;
         const dx = c.x - a.x;
         const dy = c.y - a.y;
         const d = Math.hypot(dx, dy) || 0.001;
-        const minD = (a.data.radius + c.data.radius) * s * 0.82;
+        const minD = ar + c.data.radius * actorS(c, s);
         if (d < minD) {
-          const push = (minD - d) * 0.5;
+          const overlap = minD - d;
+          const push = overlap * 0.5;
           const ux = dx / d;
           const uy = dy / d;
           a.x -= ux * push;
           a.y -= uy * push;
           c.x += ux * push;
           c.y += uy * push;
+          const kv = Math.min(overlap * 9, 110);
+          a.knockVx -= ux * kv;
+          a.knockVy -= uy * kv;
+          c.knockVx += ux * kv;
+          c.knockVy += uy * kv;
+        }
+      }
+    }
+
+    // Mild hero-vs-Doom separation: enemies slide around Doom, never through him.
+    const P = this.player;
+    if (P) {
+      for (const e of this.enemies) {
+        if (e.dead || e.spawnT > 0.2) continue;
+        const dx = e.x - P.x;
+        const dy = e.y - P.y;
+        const d = Math.hypot(dx, dy) || 0.001;
+        const minD = (e.data.radius + 30) * actorS(e, s);
+        if (d < minD) {
+          const push = Math.min(minD - d, minD * 0.5);
+          const ux = dx / d;
+          const uy = dy / d;
+          e.x += ux * push;
+          e.y += uy * push;
+          e.knockVx += ux * push * 6;
+          e.knockVy += uy * push * 6;
         }
       }
     }
@@ -1422,10 +1470,11 @@ export class CombatGame {
   fireWeb(e) {
     const P = this.player;
     const s = this.scale;
+    const es = actorS(e, s);
     const sx = e.x;
-    const sy = e.y - 76 * s;
+    const sy = e.y - 76 * es;
     let dx = P.x - sx;
-    let dy = P.y - 92 * s - sy;
+    let dy = P.y - 92 * actorS(P, s) - sy;
     const d = Math.hypot(dx, dy) || 1;
     const speed = 310 * this.speedScale;
     const lead = Math.min(0.32, d / (speed * 2.4));
@@ -1455,6 +1504,8 @@ export class CombatGame {
     const s = this.scale;
     const data = e.data;
     const b = this.bounds;
+    const as = actorS(e, s);
+    const ps = actorS(P, s);
 
     // Sling-Ring Portal: reposition out of corners or on a timer.
     e.portalCd -= dt;
@@ -1481,9 +1532,9 @@ export class CombatGame {
       const b = e.beam;
       b.t += dt;
       const sx = e.x;
-      const sy = e.y - 104 * s;
+      const sy = e.y - 104 * as;
       if (b.t <= b.teleDur - 0.18) {
-        b.angle = Math.atan2(P.y - 106 * s - sy, P.x - sx);
+        b.angle = Math.atan2(P.y - 106 * ps - sy, P.x - sx);
       }
       if (!b.fired && b.t >= b.teleDur) {
         b.fired = true;
@@ -1513,8 +1564,8 @@ export class CombatGame {
     e.fireT -= dt;
     if (e.fireT <= 0) {
       const sx = e.x;
-      const sy = e.y - 104 * s;
-      const angle = Math.atan2(P.y - 106 * s - sy, P.x - sx);
+      const sy = e.y - 104 * as;
+      const angle = Math.atan2(P.y - 106 * ps - sy, P.x - sx);
       e.beam = { t: 0, teleDur: e.phase2 ? 0.66 : 0.82, activeDur: e.phase2 ? 0.36 : 0.32, angle, fired: false, hit: false };
       this.audio.playBeamCharge();
     }
@@ -1548,10 +1599,10 @@ export class CombatGame {
       e.hammerCd = e.phase2 ? rand(2.6, 3.4) : rand(3.6, 4.8);
       e.castT = 0.24;
       const sx = e.x;
-      const sy = e.y - 96 * s;
+      const sy = e.y - 96 * actorS(e, s);
       const lead = Math.min(0.22, d / 900);
       const ax = P.x + P.vx * lead - sx;
-      const ay = (P.y - 96 * s) + P.vy * lead - sy;
+      const ay = (P.y - 96 * actorS(P, s)) + P.vy * lead - sy;
       const al = Math.hypot(ax, ay) || 1;
       const hs = 620 * this.speedScale;
       this.projectiles.push({
@@ -1643,8 +1694,8 @@ export class CombatGame {
     const P = this.player;
     const s = this.scale;
     const px = sx === null ? e.x : sx;
-    const py = sy === null ? e.y - 92 * s : sy;
-    const a = Math.atan2(P.y - 104 * s - py, P.x - px) + angleOff;
+    const py = sy === null ? e.y - 92 * actorS(e, s) : sy;
+    const a = Math.atan2(P.y - 104 * actorS(P, s) - py, P.x - px) + angleOff;
     const speed = 165 * this.speedScale;
     this.projectiles.push({
       id: this.nextId++, owner: 'enemy', kind: 'orb',
@@ -1669,7 +1720,7 @@ export class CombatGame {
     // Rebound Doom's bolts as crimson hex orbs.
     for (const p of this.projectiles) {
       if (p.dead || p.owner !== 'player' || p.kind === 'disc') continue;
-      if (Math.hypot(p.x - e.x, p.y - (e.y - 92 * s)) > R) continue;
+      if (Math.hypot(p.x - e.x, p.y - (e.y - 92 * actorS(e, s))) > R) continue;
       p.owner = 'enemy';
       p.kind = 'orb';
       p.ally = null;
@@ -1697,7 +1748,7 @@ export class CombatGame {
     }
     // Twin crimson orbs are telegraphed, then launched.
     this.telegraphs.push({
-      kind: 'hexOrbs', x: e.x, y: e.y - 92 * s, t: 0, dur: 0.55, ownerId: e.id, color: '#ff2d6f',
+      kind: 'hexOrbs', x: e.x, y: e.y - 92 * actorS(e, s), t: 0, dur: 0.55, ownerId: e.id, color: '#ff2d6f',
     });
   }
 
@@ -1885,9 +1936,10 @@ export class CombatGame {
     const owner = this.enemies.find((e) => e.id === tg.ownerId && !e.dead);
     if (!owner) return;
     const s = this.scale;
-    this.fireHexOrb(owner, -0.2, owner.x - 78 * s, owner.y - 118 * s);
-    this.fireHexOrb(owner, 0.2, owner.x + 78 * s, owner.y - 118 * s);
-    this.vfx.spawnRing(owner.x, owner.y - 92 * s, { r0: 14 * s, r1: 92 * s, color: '#ff2d6f', dur: 0.36, width: 5, flat: false, ink: false });
+    const os = actorS(owner, s);
+    this.fireHexOrb(owner, -0.2, owner.x - 78 * os, owner.y - 118 * os);
+    this.fireHexOrb(owner, 0.2, owner.x + 78 * os, owner.y - 118 * os);
+    this.vfx.spawnRing(owner.x, owner.y - 92 * os, { r0: 14 * s, r1: 92 * s, color: '#ff2d6f', dur: 0.36, width: 5, flat: false, ink: false });
   }
 
   updateDetonations(dt) {
@@ -1935,6 +1987,7 @@ export class CombatGame {
     vfx.spawnBurst(e.x, e.y - 100 * s, col, 26, 1.3);
     vfx.spawnSmoke(e.x, e.y - 40 * s, { count: 6, size: 16 });
     this.audio.playWave();
+    haptic([25, 20, 45]); // boss Phase 2 buzz
 
     if (e.type === 'strange') this.spawnMirrorDecoys(e);
     else if (e.type === 'spider') e.fireT = 0.3;
@@ -1999,7 +2052,7 @@ export class CombatGame {
     let dy;
     if (target) {
       dx = target.x - p.x;
-      dy = (target.y - target.data.bodyOffset * s) - p.y;
+      dy = (target.y - target.data.bodyOffset * actorS(target, s)) - p.y;
     } else {
       dx = -p.vx;
       dy = -p.vy;
@@ -2031,7 +2084,7 @@ export class CombatGame {
     if (e.type !== 'reed' || e.guardCharges <= 0) return false;
     const s = this.scale;
     const vx = p.x - e.x;
-    const vy = p.y - (e.y - 96 * s);
+    const vy = p.y - (e.y - 96 * actorS(e, s));
     const l = Math.hypot(vx, vy) || 1;
     const dot = (vx / l) * e.aimX + (vy / l) * e.aimY;
     if (dot < 0.42) return false;
@@ -2063,7 +2116,7 @@ export class CombatGame {
       if (p.kind === 'hammer') continue;
       if (p.owner === 'enemy' && p.kind === 'orb') {
         if (p.age > 0.22) {
-          const want = Math.atan2(P.y - 104 * s - p.y, P.x - p.x);
+          const want = Math.atan2(P.y - 104 * actorS(P, s) - p.y, P.x - p.x);
           let cur = Math.atan2(p.vy, p.vx);
           let diff = want - cur;
           while (diff > Math.PI) diff -= TAU;
@@ -2103,7 +2156,7 @@ export class CombatGame {
         const owner = this.enemies.find((en) => en.id === p.srcId && !en.dead);
         if (!owner) { p.dead = true; continue; }
         const tx = owner.x;
-        const ty = owner.y - 92 * s;
+        const ty = owner.y - 92 * actorS(owner, s);
         const dx = tx - p.x;
         const dy = ty - p.y;
         const l = Math.hypot(dx, dy) || 1;
@@ -2116,7 +2169,7 @@ export class CombatGame {
 
     // Elastic Guard: deflect projectiles back at heroes.
     if (P.guardT > 0) {
-      const gy = P.y - 82 * s;
+      const gy = P.y - 82 * actorS(P, s);
       const gr = 64 * s;
       for (const p of this.projectiles) {
         if (p.dead || p.owner !== 'enemy') continue;
@@ -2131,8 +2184,9 @@ export class CombatGame {
         if (e.dead || e.spawnT > 0.25) continue;
         if (p.hitIds && p.hitIds.has(e.id)) continue;
         const ecx = e.x;
-        const ecy = e.y - e.data.bodyOffset * s;
-        if (!ellipseHit(ecx, ecy, e.data.bodyRX * s, e.data.bodyRY * s, p.x, p.y, p.radius)) continue;
+        const es = actorS(e, s);
+        const ecy = e.y - e.data.bodyOffset * es;
+        if (!ellipseHit(ecx, ecy, e.data.bodyRX * es, e.data.bodyRY * es, p.x, p.y, p.radius)) continue;
 
         if (e.type === 'reed' && this.tryReedDeflect(e, p)) break;
 
@@ -2165,7 +2219,8 @@ export class CombatGame {
     // Enemy projectiles vs Doom.
     for (const p of this.projectiles) {
       if (p.dead || p.owner !== 'enemy') continue;
-      const bodyCy = P.y - BODY.doom.offset * s;
+      const ps = actorS(P, s);
+      const bodyCy = P.y - BODY.doom.offset * ps;
 
       if (P.dashT > 0) {
         // Close dash dodge: show the comic word once per close call.
@@ -2184,7 +2239,7 @@ export class CombatGame {
         continue;
       }
       if (P.invulnT > 0) continue;
-      if (!ellipseHit(P.x, bodyCy, BODY.doom.rx * s, BODY.doom.ry * s, p.x, p.y, p.radius)) continue;
+      if (!ellipseHit(P.x, bodyCy, BODY.doom.rx * ps, BODY.doom.ry * ps, p.x, p.y, p.radius)) continue;
 
       if (p.kind !== 'hammer') p.dead = true;
       if (p.kind === 'web') {
@@ -2243,6 +2298,7 @@ export class CombatGame {
     if (e.dead) return;
     const s = this.scale;
     const data = e.data;
+    const es = actorS(e, s);
     e.dead = true;
     this.dropXp(e);
     this.kills += 1;
@@ -2261,7 +2317,7 @@ export class CombatGame {
 
     const vfx = this.vfx;
     const cx = e.x;
-    const cy = e.y - data.bodyOffset * s * 0.8;
+    const cy = e.y - data.bodyOffset * es * 0.8;
     vfx.spawnBurst(cx, cy, data.color, opts.silent ? 12 : 20, 1.15);
     vfx.spawnRing(e.x, e.y, { r0: 10 * s, r1: 88 * s, color: data.color, dur: 0.38, width: 5, flat: true });
     vfx.spawnSmoke(cx, cy, { count: 5, size: 12 });
@@ -2269,6 +2325,7 @@ export class CombatGame {
     vfx.hitStop(25);
     vfx.addShake(opts.shock ? 7 : 5, 0.2, opts.dx || 0, opts.dy || 0);
     this.audio.playKill();
+    hapticKill();
 
     if (opts.noWord) return;
 
@@ -2276,7 +2333,7 @@ export class CombatGame {
     this.killTimes = this.killTimes.filter((t) => this.time - t <= 1.2);
     const scale = vfx.uiScale;
     const wx = clamp(e.x, 95 * scale, this.w - 95 * scale);
-    const wy = Math.max(135 * scale, e.y - e.height * s * 0.86 - 18);
+    const wy = Math.max(135 * scale, e.y - e.height * es * 0.86 - 18);
 
     if (this.killTimes.length >= 3) {
       this.killTimes = [];

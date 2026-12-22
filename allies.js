@@ -4,6 +4,8 @@
    their own. Owning both deploys the LATVERIAN DUO synergy.
    ========================================================================== */
 
+import { CHARACTER_SCALE } from './characters.js';
+
 const TAU = Math.PI * 2;
 const INK = '#090a0f';
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -55,6 +57,8 @@ export function createAllies(loadout, scale, player) {
   const list = [];
   const active = (loadout && loadout.activeAllies) || [];
   const ranks = (loadout && loadout.allyRanks) || {};
+  // Companions use the same 0.83x actor scale as Doom and the hero roster.
+  const as = scale * CHARACTER_SCALE;
   for (const id of ALLY_ORDER) {
     if (!active.includes(id)) continue;
     const def = ALLY_DEFS[id];
@@ -69,9 +73,9 @@ export function createAllies(loadout, scale, player) {
       hp: st.hp,
       dmg: st.dmg,
       interval: st.rate,
-      s: scale,
-      x: player.x + (id === 'doombot' ? -110 : 110) * scale,
-      y: player.y - 20 * scale,
+      s: as,
+      x: player.x + (id === 'doombot' ? -110 : 110) * as,
+      y: player.y - 20 * as,
       vx: 0, vy: 0,
       facing: 1,
       moving: 0,
@@ -102,6 +106,7 @@ export function updateAllies(dt, game) {
   if (!list || !list.length) return;
   const P = game.player;
   const s = game.scale;
+  const as = s * CHARACTER_SCALE;
   const syn = hasSynergy(list);
   const over = game.upgradeCounts ? (game.upgradeCounts.overcharge || 0) : 0;
   const rateMult = (syn ? SYNERGY.fireRate : 1) * (1 + 0.30 * over);
@@ -109,12 +114,12 @@ export function updateAllies(dt, game) {
   const baseDmg = (game.heroDmg || 1) * dmgMult;
 
   for (const a of list) {
-    a.s = s;
+    a.s = as;
     // Each ally holds a side of Doom: Doombot top-left, Witch top-right.
     const side = a.id === 'doombot' ? -1 : 1;
-    const sway = Math.sin(game.time * 1.7 + a.phase) * 14 * s;
-    const tx = clamp(P.x + side * 112 * s + sway, game.bounds.minX, game.bounds.maxX);
-    const ty = clamp(P.y - 26 * s + Math.cos(game.time * 2.1 + a.phase) * 16 * s, game.bounds.minY, game.bounds.maxY);
+    const sway = Math.sin(game.time * 1.7 + a.phase) * 14 * as;
+    const tx = clamp(P.x + side * 112 * as + sway, game.bounds.minX, game.bounds.maxX);
+    const ty = clamp(P.y - 26 * as + Math.cos(game.time * 2.1 + a.phase) * 16 * as, game.bounds.minY, game.bounds.maxY);
     const ox = a.x;
     const oy = a.y;
     const k = 1 - Math.exp(-dt * 9);
@@ -131,7 +136,7 @@ export function updateAllies(dt, game) {
         if (p.dead || p.kind !== 'hexBolt') continue;
         const target = game.nearestEnemy(p.x, p.y);
         if (!target) continue;
-        const want = Math.atan2((target.y - target.data.bodyOffset * s) - p.y, target.x - p.x);
+        const want = Math.atan2((target.y - target.data.bodyOffset * (target.s || s) * CHARACTER_SCALE) - p.y, target.x - p.x);
         let cur = Math.atan2(p.vy, p.vx);
         let diff = want - cur;
         while (diff > Math.PI) diff -= TAU;
@@ -159,9 +164,9 @@ export function updateAllies(dt, game) {
     if (!target) { a.fireT = 0.12; continue; }
 
     a.fireT = (a.interval / rateMult) * rand(0.9, 1.15);
-    const mx = a.x + a.facing * 15 * s;
-    const my = a.y - (a.id === 'doombot' ? 46 : 58) * s;
-    const ty2 = target.y - target.data.bodyOffset * s * 0.9;
+    const mx = a.x + a.facing * 15 * as;
+    const my = a.y - (a.id === 'doombot' ? 46 : 58) * as;
+    const ty2 = target.y - target.data.bodyOffset * (target.s || s) * CHARACTER_SCALE * 0.9;
     const aim = Math.atan2(ty2 - my, target.x - mx);
     const speed = (a.id === 'doombot' ? 700 : 430) * game.speedScale;
     const jitter = (Math.random() - 0.5) * (a.id === 'witch' ? 0.34 : 0.05);
@@ -200,8 +205,8 @@ export function updateAllies(dt, game) {
     game.synergyLinkT = (game.synergyLinkT || 0) - dt;
     if (game.synergyLinkT <= 0) {
       game.synergyLinkT = 0.3;
-      const mx = (a.x + b.x) * 0.5 + rand(-20, 20) * s;
-      const my = (a.y + b.y) * 0.5 - 46 * s + rand(-14, 14) * s;
+      const mx = (a.x + b.x) * 0.5 + rand(-20, 20) * as;
+      const my = (a.y + b.y) * 0.5 - 46 * as + rand(-14, 14) * as;
       const sparkCol = Math.random() < 0.5 ? '#00e676' : '#b388ff';
       game.vfx.spawnSparks(mx, my, { color: sparkCol, count: 1, speed: 90, life: [0.25, 0.5], size: [1.6, 2.6], gravity: -20 });
     }
@@ -461,16 +466,17 @@ export function drawAllies(ctx, game, t) {
   const list = game.allies;
   if (!list || !list.length) return;
   const s = game.scale;
+  const as = s * CHARACTER_SCALE;
 
-  for (const a of list) drawAllyShadow(ctx, a, s, t);
+  for (const a of list) drawAllyShadow(ctx, a, a.s || as, t);
 
   if (hasSynergy(list)) {
     const a = list[0];
     const b = list[1];
     const ax = a.x;
-    const ay = a.y - (a.id === 'doombot' ? 46 : 54) * s;
+    const ay = a.y - (a.id === 'doombot' ? 46 : 54) * as;
     const bx = b.x;
-    const by = b.y - (b.id === 'doombot' ? 46 : 54) * s;
+    const by = b.y - (b.id === 'doombot' ? 46 : 54) * as;
     const pulse = 0.45 + 0.35 * Math.sin(t * 3.6);
     ctx.save();
     ctx.lineCap = 'round';

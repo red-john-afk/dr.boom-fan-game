@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#11131a">
   <meta name="description" content="Doom's Campaign — a multi-stage comic-book arena roguelite. Climb a 36-node saga map, upgrade Castle Doom's Armory and siphon Marvel heroes as Dr. Doom.">
   <title>Doom's Campaign // War-Table Roguelite</title>
@@ -98,6 +98,61 @@
           <span class="ally-badge ally-badge--synergy" id="allySynergy" title="LATVERIAN DUO: +15% ally fire rate, +10% Siphon range" hidden>DUO</span>
         </div>
       </section>
+
+      <!-- ==================== Mobile touch UI (touch devices only) ==================== -->
+      <div id="mobileUi" class="touch-ui" hidden>
+        <div class="mtop" id="mtop" role="group" aria-label="Mobile battle HUD">
+          <div class="mtop__row mtop__row--hud">
+            <div class="mvitals" aria-label="Health and experience">
+              <div class="mbar mbar--hp"><i class="mbar__trail" id="mHpTrail" aria-hidden="true"></i><i class="mbar__fill" id="mHpFill" aria-hidden="true"></i></div>
+              <div class="mbar mbar--xp"><i class="mbar__fill" id="mXpFill" aria-hidden="true"></i></div>
+            </div>
+            <div class="mbtns">
+              <button id="mPauseBtn" class="mobile-btn" type="button" aria-label="Pause">&#9208;</button>
+              <button id="mFullBtn" class="mobile-btn" type="button" aria-label="Toggle fullscreen" aria-pressed="false">&#11024;</button>
+              <button id="mMuteBtn" class="mobile-btn" type="button" aria-label="Sound on. Toggle sound" aria-pressed="false"><span id="mMuteIcon" aria-hidden="true">&#9835;</span></button>
+            </div>
+          </div>
+          <div class="mtop__row mtop__row--info">
+            <span class="minfo minfo--node"><i>NODE</i> <b id="mNode">01</b></span>
+            <span class="minfo" id="mFoes">3 FOES</span>
+            <span class="minfo"><i>SCORE</i> <b id="mScore">000000</b></span>
+            <span class="minfo minfo--ns"><i>NS</i> <b id="mNs">+0</b></span>
+            <span class="minfo minfo--allies" id="mAllies" hidden></span>
+          </div>
+        </div>
+
+        <div class="touch-capture" id="touchCapture" aria-hidden="true"></div>
+        <canvas id="touchLayer" class="touch-layer" aria-hidden="true"></canvas>
+
+        <div class="tbtns" role="group" aria-label="Touch actions">
+          <button id="tSiphon" class="tbtn tbtn--siphon" type="button" aria-pressed="false" aria-label="Siphon mode (C)">
+            <span class="tbtn__key" aria-hidden="true">C</span>
+            <span class="tbtn__icon" aria-hidden="true">&#9670;</span>
+            <span class="tbtn__label">SIPHON</span>
+          </button>
+          <button id="tUlt" class="tbtn tbtn--ult" type="button" aria-label="Ultimate (Q)">
+            <span class="tbtn__sweep" aria-hidden="true"></span>
+            <span class="tbtn__key" aria-hidden="true">Q</span>
+            <span class="tbtn__label" id="tUltName">ULT</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== Pause overlay (mobile) ==================== -->
+    <div id="pauseOverlay" class="overlay overlay--pause" hidden>
+      <div class="pause" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+        <p class="pause__eyebrow">SIMULATION HALTED</p>
+        <h2 class="pause__title" id="pauseTitle">PAUSED</h2>
+        <div class="pause__actions">
+          <button id="pauseResumeBtn" class="comic-btn" type="button">RESUME</button>
+          <button id="pauseRetryBtn" class="comic-btn comic-btn--ghost" type="button">RETRY <span aria-hidden="true">&#8635;</span></button>
+          <button id="pauseMapBtn" class="comic-btn comic-btn--ghost" type="button">WAR-TABLE MAP</button>
+          <button id="pauseMuteBtn" class="comic-btn comic-btn--gold" type="button" aria-pressed="false">MUTE: OFF</button>
+        </div>
+        <p class="hint">TOUCH CONTROLS ARE CLEARED WHILE PAUSED</p>
+      </div>
     </div>
 
     <div id="levelUp" class="overlay" hidden>
