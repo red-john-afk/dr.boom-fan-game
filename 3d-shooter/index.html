@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>3D Roster Pipeline — Hero Viewer (Prompt 1: Doctor Doom)</title>
+  <title>3D Roster Pipeline — Hero Viewer (Prompt 2: Spider-Man — Tom Holland)</title>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="./src/viewer/viewer.css" />
   <script type="importmap">
@@ -24,7 +24,7 @@
   <header id="hud-top">
     <div class="brand">
       <span class="brand__tag">3D ROSTER</span>
-      <span class="brand__title" id="brand-title">DOCTOR DOOM · PROMPT 1</span>
+      <span class="brand__title" id="brand-title">SPIDER-MAN (TOM HOLLAND) · PROMPT 2</span>
     </div>
     <div class="chips">
       <span class="chip" id="chip-mode">THIRD_PERSON_FRONT</span>
@@ -74,6 +74,7 @@
         <div class="row row--compact">
           <label class="label" for="sel-hero">Hero</label>
           <select id="sel-hero">
+            <option value="spiderman">Spider-Man / Tom Holland (Prompt 2)</option>
             <option value="doom">Doctor Doom (Prompt 1)</option>
             <option value="mannequin">Foundation Mannequin (Prompt 0)</option>
           </select>
@@ -127,6 +128,12 @@
         </div>
         <label class="check"><input type="checkbox" id="chk-boost" /> boostPlayerContrast (r_player_visibility_mode)</label>
         <label class="check"><input type="checkbox" id="chk-sockets" /> Show VFX sockets</label>
+      </section>
+
+      <section id="sec-squint">
+        <h3>Spider-Man eyeSquint (0.0 wide → 1.0 squint)</h3>
+        <div class="slider"><label for="rng-squint">eyeSquint</label><input id="rng-squint" type="range" min="0" max="1" step="0.01" value="0" /><span id="val-squint">0.00</span></div>
+        <p class="note">Morph hook: slides the lens iris shutter blades inward. Firing adds a 0.0 → 0.75 → 0.25 impulse.</p>
       </section>
 
       <section>

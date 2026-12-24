@@ -56,6 +56,10 @@ export function createAnimGraph(rig, opts = {}) {
     capeWhip: 0,            // cloth impulse on counter-strafe reversal
     dynamicTurnStep: 65,    // step threshold used by the dramatic turn-in-place
     turnStepBoost: 1,
+    hopShuffle: false,      // rapid turn-in-place hop-shuffle with vertical bounce
+    lowStance: 0,           // springy low-center-of-gravity stance (coiled knees, forward torso)
+    acroJump: false,        // acrobatic jump knee-tuck + compressed landing shock absorb
+    webShooter: false,      // wrist-flick web-fire recoil + eyeSquint impulse (0.0 -> 0.75 -> 0.25)
   }, rig.animStyle || {});
   const restPos = new Map();
   const restQuat = new Map();
@@ -107,6 +111,9 @@ export function createAnimGraph(rig, opts = {}) {
     seenShotSeq: 0,
     castT: 0,
     castSide: 'L',
+    eyeImpulse: 0,
+    eyeImpulsePhase: 0,
+    eyeImpulseT: 0,
     armed: true,
     groundY: 0,
     fkWeapon: { lower: 0, swapLag: 0 },
@@ -400,7 +407,12 @@ export function createAnimGraph(rig, opts = {}) {
     const breathe = Math.sin(S.time * 1.6) * 0.004 * (1 - S.runBlend) * (H / 1.8);
     // heavy footfall: extra pelvis drop on each boot plant
     const footfall = -Math.pow(Math.abs(Math.sin(S.phase)), 3) * 0.014 * (style.weightDrop - 1) * S.moveBlend * (H / 1.8) * (0.6 + 0.4 * S.runBlend);
-    const hipsOffsetY = -hipsDrop + bob + breathe + footfall + S.airTime * 0.0;
+    // hop-shuffle bounce + acrobatic tuck / compressed landing drop
+    const hopY = style.hopShuffle ? Math.abs(Math.sin(S.shufflePhase)) * S.shuffle * 0.048 * (H / 1.8) : 0;
+    const airPoseAcro = clamp01(S.airTime * 7) * (onGround ? 0 : 1);
+    const tuckAcro = 0.55 + 0.45 * S.airCrouch;
+    const acroDrop = style.acroJump ? -(landComp * 0.040 + airPoseAcro * tuckAcro * 0.022) * (H / 1.8) : 0;
+    const hipsOffsetY = -hipsDrop + bob + breathe + footfall + hopY + acroDrop;
 
     const amp = mix(20, 41, S.runBlend) * S.moveBlend * dirActivity * (1 - 0.30 * S.crouchBlend) * style.strideAmpScale;
     const kneeAmp = mix(28, 62, S.runBlend) * S.moveBlend * dirActivity * (1 - 0.15 * S.crouchBlend);
@@ -421,6 +433,12 @@ export function createAnimGraph(rig, opts = {}) {
       const shLift = Math.max(0, sh) * S.shuffle;
       addE('UpperLeg' + tag, -sh * 14 * S.shuffle - shLift * 6, S.shuffleDir * sh * 9 * S.shuffle, 0);
       addE('LowerLeg' + tag, shLift * 30, 0, 0);
+      if (style.hopShuffle) {
+        // rapid turn-in-place hop-shuffle: higher knee lift + toe flick per step
+        addE('UpperLeg' + tag, -shLift * 24 + shLift * 6, 0, 0);
+        addE('LowerLeg' + tag, shLift * 28, 0, 0);
+        addE('Foot' + tag, -shLift * 12, 0, 0);
+      }
 
       // jump takeoff / air hang / in-air crouch
       const airPose = clamp01(S.airTime * 7) * (onGround ? 0 : 1);
@@ -447,6 +465,35 @@ export function createAnimGraph(rig, opts = {}) {
       addE('Spine1', -style.uprightIdle * 0.5, 0, 0);
       addE('Neck', style.uprightIdle * 0.35, 0, 0);
       addE('Head', style.uprightIdle * 0.55, 0, 0);
+    }
+
+    // Spider-Man springy low-center-of-gravity stance: coiled knees, forward torso, level chin.
+    if (style.lowStance) {
+      const ls = style.lowStance;
+      addE('Hips', 5 * ls, 0, 0);
+      addE('Spine', 7 * ls, 0, 0);
+      addE('Spine1', 3 * ls, 0, 0);
+      addE('Neck', -6 * ls, 0, 0);
+      addE('Head', -3 * ls, 0, 0);
+      for (const tag of ['_L', '_R']) {
+        addE('UpperLeg' + tag, -13 * ls, 0, 0);
+        addE('LowerLeg' + tag, 25 * ls, 0, 0);
+        addE('Foot' + tag, -9 * ls, 0, 0);
+      }
+    }
+
+    // Acrobatic jump knee-tuck + compressed landing shock absorb.
+    if (style.acroJump) {
+      const ap = airPoseAcro;
+      const tuck = tuckAcro;
+      for (const tag of ['_L', '_R']) {
+        addE('UpperLeg' + tag, -40 * ap * tuck - 22 * landComp, 0, 0);
+        addE('LowerLeg' + tag, 74 * ap * tuck + 36 * landComp, 0, 0);
+        addE('Foot' + tag, -18 * ap * tuck, 0, 0);
+      }
+      addE('Spine', 15 * ap * tuck + 13 * landComp, 0, 0);
+      addE('Spine1', 10 * ap * tuck + 8 * landComp, 0, 0);
+      addE('Head', -16 * ap * tuck - 8 * landComp, 0, 0);
     }
 
     // ===========================================================================
@@ -480,6 +527,7 @@ export function createAnimGraph(rig, opts = {}) {
     let inspectRoll = 0, reloadRoll = 0, meleeSwingPitch = 0, meleeSwingYaw = 0, meleeLunge = 0;
     let leftTarget = 'LeftGrip';
     let skipLeftIK = false;
+    let skipRightIK = false;
     let reloadPhase = 'none';
 
     if (ws) {
@@ -620,6 +668,30 @@ export function createAnimGraph(rig, opts = {}) {
         if (tag === 'L') skipLeftIK = true;
       }
     }
+    // Signature web-shooter hooks: wrist-flick recoil + automatic eyeSquint impulse (0.0 -> 0.75 -> 0.25).
+    if (style.webShooter) {
+      if (S.lastShotSeq !== S.seenShotSeq) {
+        S.seenShotSeq = S.lastShotSeq;
+        S.eyeImpulse = 0.75; S.eyeImpulsePhase = 1; S.eyeImpulseT = 0;
+      }
+      if (S.eyeImpulsePhase === 1) {
+        S.eyeImpulseT += dt;
+        if (S.eyeImpulseT >= 0.05) { S.eyeImpulse = 0.25; S.eyeImpulsePhase = 2; }
+      } else if (S.eyeImpulsePhase === 2) {
+        S.eyeImpulse *= Math.exp(-dt / 0.11);
+        if (S.eyeImpulse < 0.002) { S.eyeImpulse = 0; S.eyeImpulsePhase = 0; }
+      }
+      if (rig.applyEyeSquint) rig.applyEyeSquint(clamp01((rig.eyeSquintBase ?? 0) + S.eyeImpulse));
+      const wk = Math.min(1.25, S.kick);
+      if (wk > 0.01) {
+        addE('Shoulder_R', 0, 0, -5 * wk);
+        addE('UpperArm_R', -16 * wk, 0, 0);
+        addE('Forearm_R', -30 * wk, 0, 0);
+        addE('Hand_R', -58 * wk, 0, 14 * wk);
+        addE('Spine1', -2.5 * wk, -3.5 * wk, 0);
+        if (wk > 0.04) skipRightIK = true;
+      }
+    }
     // flinch displacement written to Head bone local position after euler application (below)
     const flinchShift = _v1.set(clamp(S.flinchR * 0.0022, -0.02, 0.02), -S.dip * 0.028, clamp(-S.flinchP * 0.0015, -0.012, 0.012));
 
@@ -730,7 +802,7 @@ export function createAnimGraph(rig, opts = {}) {
       // right hand -> RightGrip
       const gripTarget = weapon.sockets.rightGrip.getWorldPosition(new THREE.Vector3());
       const rightPole = new THREE.Vector3(right.x * 0.85 - fwd.x * 0.25, -0.9, right.z * 0.85 - fwd.z * 0.25).normalize();
-      solveAndApplyArm('_R', gripTarget, rightPole, dims.upperArmLen, dims.forearmLen);
+      if (!skipRightIK) solveAndApplyArm('_R', gripTarget, rightPole, dims.upperArmLen, dims.forearmLen);
 
       if (!skipLeftIK) {
         let socket = weapon.sockets.leftGrip;

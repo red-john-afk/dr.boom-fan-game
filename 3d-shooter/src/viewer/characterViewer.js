@@ -19,17 +19,19 @@ import { createOcclusionTester, boxCollider, raycastSolid } from '../core/occlus
 import { computeDamage } from '../core/ballistics.js';
 import { createFoundationMannequin } from '../character/foundationMannequin.js';
 import { createDoctorDoom } from '../character/doom.js';
+import { createSpiderManTom } from '../character/spiderman_tom.js';
 import { getViewmodelRig, getHitgroups } from '../character/characterBase.js';
 
 const D2R = Math.PI / 180;
 const ARENA_LIMIT = 5.4;
-// Registered heroes (shared showcase viewer). ?hero=doom (default, Prompt 1) | ?hero=mannequin (Prompt 0).
+// Registered heroes (shared showcase viewer). ?hero=spiderman (default, Prompt 2) | ?hero=doom | ?hero=mannequin.
 const HERO_REGISTRY = Object.freeze({
+  spiderman: { label: 'Spider-Man / Tom Holland (Prompt 2)', prompt: 2, create: (opts) => createSpiderManTom(opts) },
   doom: { label: 'Doctor Doom (Prompt 1)', prompt: 1, create: (opts) => createDoctorDoom(opts) },
   mannequin: { label: 'Foundation Mannequin (Prompt 0)', prompt: 0, create: (opts) => createFoundationMannequin(opts) },
 });
-const HERO_PARAM = (new URLSearchParams(window.location.search).get('hero') || 'doom').toLowerCase();
-const HERO_ID = HERO_REGISTRY[HERO_PARAM] ? HERO_PARAM : 'doom';
+const HERO_PARAM = (new URLSearchParams(window.location.search).get('hero') || 'spiderman').toLowerCase();
+const HERO_ID = HERO_REGISTRY[HERO_PARAM] ? HERO_PARAM : 'spiderman';
 
 export function startViewer() {
   const $ = (id) => document.getElementById(id);
@@ -152,6 +154,7 @@ export function startViewer() {
     frameMs: 16.7,
     lastHudUpdate: 0,
     ragdollAuto: false,
+    eyeSquint: 0,
   };
 
   const presetRef = { current: 'cs2' };
@@ -373,6 +376,14 @@ export function startViewer() {
 
   function toggleTurntable() { V.turntable = !V.turntable; syncUI(); }
 
+  // Live eyeSquint blendshape / morph slider (0.0 wide open -> 1.0 narrow squint); no-op for heroes without the hook.
+  function setEyeSquint(v) {
+    V.eyeSquint = clamp01(v);
+    rig.eyeSquintBase = V.eyeSquint;
+    if (rig.setEyeSquint) rig.setEyeSquint(V.eyeSquint);
+    syncUI();
+  }
+
   // Pointer: left = fire, right drag (or left drag in FREE_CAM) = aim / orbit, wheel = free-cam zoom
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('pointerdown', (e) => {
@@ -436,6 +447,7 @@ export function startViewer() {
     on('sel-faction', 'change', (e) => applyFaction(e.target.value));
     on('chk-boost', 'change', (e) => applyBoost(e.target.checked));
     on('chk-sockets', 'change', (e) => applySockets(e.target.checked));
+    on('rng-squint', 'input', (e) => setEyeSquint(parseFloat(e.target.value)));
 
     on('rng-vmfov', 'input', (e) => { cameraRig.setVmFov(parseFloat(e.target.value)); syncUI(); });
     on('rng-vmx', 'input', (e) => { cameraRig.setVmOffset('x', parseFloat(e.target.value)); syncUI(); });
@@ -492,6 +504,7 @@ export function startViewer() {
       'stat-speed', 'stat-tag', 'stat-recoil', 'stat-subticks', 'stat-recoilval', 'stat-pos', 'stat-ground',
       'btn-cam-cycle', 'btn-turntable', 'chk-turntable', 'sel-lighting', 'sel-profile', 'sel-faction', 'chk-boost', 'chk-sockets',
       'rng-vmfov', 'rng-vmx', 'rng-vmy', 'rng-vmz', 'sel-weapon', 'sel-preset', 'chk-ramp', 'chk-effects', 'chk-aimray',
+      'rng-squint', 'val-squint', 'sec-squint',
       'ammo-fill', 'reticle', 'fx-dirt', 'fx-flash', 'error-banner',
       'panel', 'panel-toggle', 'left-controls', 'left-toggle', 'brand-title',
     ];
@@ -539,6 +552,9 @@ export function startViewer() {
     setChk('chk-ramp', V.ramp);
     setChk('chk-effects', V.playerEffects);
     setChk('chk-aimray', V.aimRay);
+    setVal('rng-squint', V.eyeSquint.toFixed(2));
+    setText('val-squint', V.eyeSquint.toFixed(2));
+    if (ui['sec-squint']) ui['sec-squint'].style.display = rig.setEyeSquint ? '' : 'none';
   }
 
   function actionLabel() {
@@ -862,6 +878,7 @@ export function startViewer() {
     setShoulder(s) { cameraRig.setShoulder(s); syncUI(); },
     setVmOffset(axis, v) { cameraRig.setVmOffset(axis, v); syncUI(); },
     setVmFov(v) { cameraRig.setVmFov(v); syncUI(); },
+    setEyeSquint,
     fireOnce() { V.triggerHeld = true; setTimeout(() => { V.triggerHeld = false; }, 60); },
     teleport(x, z) { sim.state.pos.set(x, groundHeightAt(x, z), z); sim.state.vel.set(0, 0, 0); anim.setBodyYaw(V.aim.yaw); },
     snapshot() {
@@ -885,6 +902,9 @@ export function startViewer() {
         occluded: V.occluded,
         ragdolled: anim.ragdolled,
         ragdollSeed: anim.state.ragdollSeed,
+        eyeSquint: rig.eyeSquint ?? 0,
+        eyeSquintBase: V.eyeSquint,
+        eyeImpulse: anim.state.eyeImpulse ?? 0,
         position: sim.state.pos.toArray(),
         activeBones: anim.state.ragdollChunks.length,
         weapon: { category: weapon.category, ammo: weapon.state.ammoInMag, action: actionLabel(), side: weapon.side, lock: weapon.state.swap.lock },
