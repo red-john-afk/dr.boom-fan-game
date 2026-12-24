@@ -351,6 +351,7 @@ uniform vec3 uColor;
 uniform float uIntensity;
 uniform float uTime;
 uniform float uPulse;
+uniform float uRadial;
 varying vec2 vUv;
 varying vec3 vWorldPos;
 varying vec3 vZone;
@@ -360,7 +361,9 @@ void main() {
   float pulse = 1.0 + uPulse * 0.35 * sin(uTime * 5.0);
   vec3 col = uColor * uIntensity * pulse;
   col += uColor * 0.25 * pow(max(vZone.r, 0.0), 2.0);
-  gl_FragColor = vec4(srgbEncode(col), 1.0);
+  // Soft round falloff for additive glow sprites (uRadial = 1); flat colour for socket markers.
+  float radial = mix(1.0, smoothstep(1.0, 0.0, length(vUv - 0.5) * 2.0), clamp(uRadial, 0.0, 1.0));
+  gl_FragColor = vec4(srgbEncode(col * radial), 1.0);
 }
 `;
 
@@ -426,7 +429,10 @@ void main() {
   vec3 lutCol = texture2D(uRimLUT, vec2(clamp(pow(fres, 0.85), 0.0, 1.0), 0.5)).rgb;
 
   // (4) Enemy dominance: dominance / intensity uniforms differ sharply for enemy vs ally.
-  float mask = rim * upBias * upperW * mix(uGainNear, uGainFar, dT) * uDominance * uIntensity * (1.0 + uBoost * 0.35);
+  // Cloth meshes carry ZONE.CLOTH in zoneColor.b (shading bias): calm the rim on draped fabric so large
+  // grazing cloth surfaces keep their dark forest-green tone instead of flashing orange.
+  float clothCalm = 1.0 - 0.90 * clamp(vZone.b * 4.0, 0.0, 1.0);
+  float mask = rim * upBias * upperW * mix(uGainNear, uGainFar, dT) * uDominance * uIntensity * clothCalm * (1.0 + uBoost * 0.35);
   vec3 col = lutCol * mask;
   gl_FragColor = vec4(srgbEncode(col), 1.0);
 }

@@ -48,7 +48,7 @@ export function createCameraRig(opts = {}) {
       z: VIEWMODEL.offsets.z.def,
       hand: 'right',
     },
-    orbit: { yaw: 0.4, pitch: 0.18, dist: 4.6 },
+    orbit: { yaw: 0.4, pitch: 0.18, dist: 4.6, focusY: 0 },
     effects: {
       dirt: true,
       flashActive: false,
@@ -129,13 +129,15 @@ export function createCameraRig(opts = {}) {
   }
 
   // Place the isolated 1P viewmodel rig in camera space (child of viewmodelCamera scene).
+  // A hero viewmodel may supply its own camera-space base placement in vmRig.userData.placement.
   function applyViewmodelPlacement(vmRig, vmState = null) {
     if (!vmRig) return;
     const off = viewmodelOffsetMeters();
     const side = state.vm.hand === 'left' ? -1 : 1;
-    const baseX = 0.19 * side;
-    const baseY = -0.17;
-    const baseZ = -0.52;
+    const pl = vmRig.userData.placement || {};
+    const baseX = (pl.baseX ?? 0.19) * side;
+    const baseY = pl.baseY ?? -0.17;
+    const baseZ = pl.baseZ ?? -0.52;
     let x = baseX + off.x, y = baseY + off.y, z = baseZ + off.z;
     let rx = 0, ry = Math.PI, rz = 0; // face away from the camera (viewmodel local +Z = muzzle direction)
     if (vmState) {
@@ -254,15 +256,16 @@ export function createCameraRig(opts = {}) {
       state.aimRay.camOrigin.copy(worldCamera.position);
       state.aimRay.fromBoom = false;
     } else {
-      // FREE_CAM orbit around the character
+      // FREE_CAM orbit around the character (focusY lets previews frame the mask up close)
       const o = state.orbit;
       const cp = Math.cos(o.pitch), sp = Math.sin(o.pitch);
+      const focusY = o.focusY || H * 0.56;
       worldCamera.position.set(
         input.position.x + Math.sin(o.yaw) * cp * o.dist,
-        input.position.y + H * 0.56 + sp * o.dist,
+        input.position.y + focusY + sp * o.dist,
         input.position.z + Math.cos(o.yaw) * cp * o.dist,
       );
-      _target.set(input.position.x, input.position.y + H * 0.56, input.position.z);
+      _target.set(input.position.x, input.position.y + focusY, input.position.z);
       worldCamera.lookAt(_target);
       worldCamera.updateMatrixWorld(true);
       state.aimRay.origin.copy(eye);
@@ -298,6 +301,10 @@ export function createCameraRig(opts = {}) {
     setVmOffset,
     setVmFov,
     setVmHand,
+    setOrbit(yaw, pitch, dist, focusY = 0) {
+      const o = state.orbit;
+      o.yaw = yaw; o.pitch = clamp(pitch, -0.12, 1.15); o.dist = clamp(dist, 0.55, 9); o.focusY = focusY;
+    },
     viewmodelOffsetMeters,
     applyViewmodelPlacement,
     triggerFlash,

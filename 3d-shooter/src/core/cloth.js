@@ -208,6 +208,22 @@ export function createClothSolver(options = {}) {
     }
   }
 
+  // One-shot velocity impulse on every free particle (cape flare on fire, counter-strafe whip).
+  // dir: THREE.Vector3-like {x,y,z} (need not be normalised), strength: world metres of instant displacement.
+  function impulse(dir, strength = 0.02) {
+    for (const chain of chains) {
+      if (!chain.initialized) continue;
+      const n = chain.count;
+      for (let i = 1; i < n; i++) {
+        const w = Math.pow(i / (n - 1), 1.2);
+        const s = strength * w;
+        chain.prev[i].x -= dir.x * s;
+        chain.prev[i].y -= dir.y * s;
+        chain.prev[i].z -= dir.z * s;
+      }
+    }
+  }
+
   function step(dt, ctx = {}) {
     if (!enabled) return;
     accumulator += Math.min(dt, 0.05);
@@ -255,6 +271,7 @@ export function createClothSolver(options = {}) {
     step,
     apply,
     reset,
+    impulse,
     get simTime() { return simTime; },
     setWind(strength) { windScale = strength; },
     setEnabled(v) { enabled = v; },

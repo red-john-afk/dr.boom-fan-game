@@ -18,10 +18,18 @@ import { createCameraRig } from '../core/cameraRig.js';
 import { createOcclusionTester, boxCollider, raycastSolid } from '../core/occlusion.js';
 import { computeDamage } from '../core/ballistics.js';
 import { createFoundationMannequin } from '../character/foundationMannequin.js';
+import { createDoctorDoom } from '../character/doom.js';
 import { getViewmodelRig, getHitgroups } from '../character/characterBase.js';
 
 const D2R = Math.PI / 180;
 const ARENA_LIMIT = 5.4;
+// Registered heroes (shared showcase viewer). ?hero=doom (default, Prompt 1) | ?hero=mannequin (Prompt 0).
+const HERO_REGISTRY = Object.freeze({
+  doom: { label: 'Doctor Doom (Prompt 1)', prompt: 1, create: (opts) => createDoctorDoom(opts) },
+  mannequin: { label: 'Foundation Mannequin (Prompt 0)', prompt: 0, create: (opts) => createFoundationMannequin(opts) },
+});
+const HERO_PARAM = (new URLSearchParams(window.location.search).get('hero') || 'doom').toLowerCase();
+const HERO_ID = HERO_REGISTRY[HERO_PARAM] ? HERO_PARAM : 'doom';
 
 export function startViewer() {
   const $ = (id) => document.getElementById(id);
@@ -104,9 +112,9 @@ export function startViewer() {
   worldScene.add(rampGroup);
 
   // ---------------------------------------------------------------------------
-  // Character (Foundation Mannequin registered through the shared contract)
+  // Character (registered hero through the shared build contract)
   // ---------------------------------------------------------------------------
-  const rig = createFoundationMannequin({ profile: 'menu_showcase', faction: 'ENEMY' });
+  const rig = HERO_REGISTRY[HERO_ID].create({ profile: 'menu_showcase', faction: 'ENEMY' });
   worldScene.add(rig.root);
   vmCamera.add(rig.viewmodel.root);
   rig.viewmodel.setSide('right');
@@ -291,6 +299,8 @@ export function startViewer() {
     weapon.setCategory(cat);
     sim.setWeaponCategory(cat);
     rig.weapon3P.category = cat;
+    // VM weapon prop visibility (heroes with 1P gauntlets keep the gauntlets visible when unarmed)
+    rig.viewmodel.setWeaponVisible?.(cat !== 'none');
     syncUI();
   }
   function requestSwapHand() {
@@ -412,6 +422,15 @@ export function startViewer() {
     on('chk-turntable', 'change', (e) => { V.turntable = e.target.checked; syncUI(); });
     click('btn-turntable', toggleTurntable);
 
+    const heroSel = $('sel-hero');
+    if (heroSel) {
+      heroSel.value = HERO_ID;
+      on('sel-hero', 'change', (e) => {
+        const u = new URL(window.location.href);
+        u.searchParams.set('hero', e.target.value);
+        window.location.href = u.toString();
+      });
+    }
     on('sel-lighting', 'change', (e) => applyLighting(e.target.value));
     on('sel-profile', 'change', (e) => applyProfile(e.target.value));
     on('sel-faction', 'change', (e) => applyFaction(e.target.value));
@@ -474,8 +493,9 @@ export function startViewer() {
       'btn-cam-cycle', 'btn-turntable', 'chk-turntable', 'sel-lighting', 'sel-profile', 'sel-faction', 'chk-boost', 'chk-sockets',
       'rng-vmfov', 'rng-vmx', 'rng-vmy', 'rng-vmz', 'sel-weapon', 'sel-preset', 'chk-ramp', 'chk-effects', 'chk-aimray',
       'ammo-fill', 'reticle', 'fx-dirt', 'fx-flash', 'error-banner',
-      'panel', 'panel-toggle', 'left-controls', 'left-toggle',
+      'panel', 'panel-toggle', 'left-controls', 'left-toggle', 'brand-title',
     ];
+    void HERO_REGISTRY;
     for (const id of ids) ui[id] = $(id);
   }
 
@@ -487,6 +507,7 @@ export function startViewer() {
     const setVal = (k, v) => { if (ui[k] && ui[k].value !== String(v)) ui[k].value = String(v); };
     const setChk = (k, v) => { if (ui[k]) ui[k].checked = !!v; };
 
+    if (ui['brand-title']) ui['brand-title'].textContent = `${rig.name.toUpperCase()} · PROMPT ${HERO_REGISTRY[HERO_ID].prompt}`;
     setText('chip-mode', eff);
     setText('chip-faction', V.friendFoe === 'enemy' ? 'FRIEND/FOE: ENEMY' : V.friendFoe === 'ally' ? 'FRIEND/FOE: ALLY' : 'FRIEND/FOE: OFF');
     setText('chip-profile', `PROFILE ${V.profile}`);
@@ -812,6 +833,8 @@ export function startViewer() {
   // Debug / test API (used by automated checks and future hero registration)
   const api = {
     ENGINE,
+    characterId: HERO_ID,
+    heroInfo: rig.heroInfo || { id: HERO_ID, prompt: HERO_REGISTRY[HERO_ID].prompt, name: rig.name, height: rig.height },
     rig,
     anim,
     weapon,
@@ -820,6 +843,8 @@ export function startViewer() {
     renderer,
     scene: worldScene,
     state: V,
+    setOrbit(yaw, pitch, dist, focusY) { cameraRig.setOrbit(yaw, pitch, dist, focusY); },
+    setCrouch(on) { V.keys.crouch = !!on; },
     setCameraMode,
     cycleCamera,
     setTurntable(v) { V.turntable = !!v; syncUI(); },
@@ -843,6 +868,8 @@ export function startViewer() {
       const eff = cameraRig.effectiveMode();
       return {
         engine: ENGINE,
+        hero: HERO_ID,
+        heroInfo: api.heroInfo,
         camera: eff,
         forcedFirstPerson: cameraRig.state.forcedFirstPerson,
         armCurrent: cameraRig.state.armCurrent,
@@ -872,6 +899,7 @@ export function startViewer() {
         render: { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles },
         prebake: { surfaces: surfaceCount, envPresets: envCount, ms: prebakeMs },
         viewmodelRig: !!getViewmodelRig(rig),
+        cloth: rig.clothChains ? { chains: rig.clothChains.length, names: rig.clothChains.map((c) => c.name) } : null,
       };
     },
   };

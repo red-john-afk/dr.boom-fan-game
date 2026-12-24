@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>3D Roster Pipeline — Foundation Viewer (Prompt 0)</title>
+  <title>3D Roster Pipeline — Hero Viewer (Prompt 1: Doctor Doom)</title>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="./src/viewer/viewer.css" />
   <script type="importmap">
@@ -24,7 +24,7 @@
   <header id="hud-top">
     <div class="brand">
       <span class="brand__tag">3D ROSTER</span>
-      <span class="brand__title">FOUNDATION VIEWER · PROMPT 0</span>
+      <span class="brand__title" id="brand-title">DOCTOR DOOM · PROMPT 1</span>
     </div>
     <div class="chips">
       <span class="chip" id="chip-mode">THIRD_PERSON_FRONT</span>
@@ -69,6 +69,16 @@
       <button id="panel-toggle" class="ghost-btn" type="button" title="Collapse">–</button>
     </div>
     <div class="panel__body">
+
+      <section>
+        <div class="row row--compact">
+          <label class="label" for="sel-hero">Hero</label>
+          <select id="sel-hero">
+            <option value="doom">Doctor Doom (Prompt 1)</option>
+            <option value="mannequin">Foundation Mannequin (Prompt 0)</option>
+          </select>
+        </div>
+      </section>
 
       <section>
         <h3>Camera / F5 preview</h3>
@@ -121,7 +131,7 @@
 
       <section>
         <h3>1P viewmodel (viewmodel_fov 60–68)</h3>
-        <div class="slider"><label for="rng-vmfov">FOV</label><input id="rng-vmfov" type="range" min="60" max="68" step="0.5" value="64" /><span id="val-vmfov">64°</span></div>
+        <div class="slider"><label for="rng-vmfov">FOV</label><input id="rng-vmfov" type="range" min="60" max="68" step="0.5" value="60" /><span id="val-vmfov">60°</span></div>
         <div class="slider"><label for="rng-vmx">Offset X [-2.5, 2.5]</label><input id="rng-vmx" type="range" min="-2.5" max="2.5" step="0.05" value="1" /><span id="val-vmx">1.00</span></div>
         <div class="slider"><label for="rng-vmy">Offset Y [-2, 2]</label><input id="rng-vmy" type="range" min="-2" max="2" step="0.05" value="1" /><span id="val-vmy">1.00</span></div>
         <div class="slider"><label for="rng-vmz">Offset Z [-2, 2]</label><input id="rng-vmz" type="range" min="-2" max="2" step="0.05" value="-1" /><span id="val-vmz">-1.00</span></div>

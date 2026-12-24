@@ -53,6 +53,12 @@ function profileUniforms(material, bucket, profileName) {
     const u = 'u' + key.charAt(0).toUpperCase() + key.slice(1);
     if (material.uniforms[u]) material.uniforms[u].value = prof[key];
   }
+  // Per-material gain multipliers (e.g. darker brushed steel that still keeps sharp glints).
+  if (bucket === 'character' || bucket === 'weapon') {
+    if (material.userData.specMul) material.uniforms.uSpecGain.value *= material.userData.specMul;
+    if (material.userData.diffuseMul) material.uniforms.uDiffuseGain.value *= material.userData.diffuseMul;
+    if (material.userData.normalMul !== undefined) material.uniforms.uNormalScale.value *= material.userData.normalMul;
+  }
 }
 
 export function applyProfile(material, profileName) {
@@ -141,6 +147,10 @@ export function createCharacterMaterial(opts = {}) {
     ...stencilDefaults(),
   });
   register(mat, 'character');
+  if (opts.specMul) mat.userData.specMul = opts.specMul;
+  if (opts.diffuseMul) mat.userData.diffuseMul = opts.diffuseMul;
+  mat.userData.normalMul = opts.normalScale ?? 1;
+  mat.userData.normalScale = opts.normalScale ?? 1;
   profileUniforms(mat, 'character', opts.profile || 'menu_showcase');
   mat.userData.surface = opts.surface || 'panelSuit';
   return mat;
@@ -185,6 +195,10 @@ export function createWeaponMaterial(opts = {}) {
     ...stencilDefaults(),
   });
   register(mat, 'weapon');
+  if (opts.specMul) mat.userData.specMul = opts.specMul;
+  if (opts.diffuseMul) mat.userData.diffuseMul = opts.diffuseMul;
+  mat.userData.normalMul = opts.normalScale ?? 1;
+  mat.userData.normalScale = opts.normalScale ?? 1;
   profileUniforms(mat, 'weapon', opts.profile || '3P_worldmodel');
   return mat;
 }
@@ -249,6 +263,7 @@ export function createVFXMaterial(opts = {}) {
       uIntensity: { value: opts.intensity ?? 1.4 },
       uTime: { value: 0 },
       uPulse: { value: opts.pulse ?? 1.0 },
+      uRadial: { value: opts.radial ? 1.0 : 0.0 },
     },
     transparent: opts.transparent !== false,
     blending: THREE.AdditiveBlending,

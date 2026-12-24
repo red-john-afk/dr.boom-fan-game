@@ -12,7 +12,7 @@ import { WEAPON_CATEGORIES } from './weaponState.js';
 
 const D2R = Math.PI / 180;
 const DOWN = new THREE.Vector3(0, -1, 0);
-const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3(), _v5 = new THREE.Vector3();
+const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3(), _v5 = new THREE.Vector3(), _v6 = new THREE.Vector3();
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _q4 = new THREE.Quaternion();
 const _e1 = new THREE.Euler();
 
@@ -41,6 +41,22 @@ export function createAnimGraph(rig, opts = {}) {
   const dims = rig.dims;
   const H = dims.height;
   const bones = rig.bones;
+  // Optional per-hero style overrides (rig.animStyle). Defaults reproduce the Prompt 0 mannequin exactly.
+  const style = Object.assign({
+    strideAmpScale: 1,      // gait swing amplitude multiplier (heavy commanding stride)
+    cycleDistScale: 1,      // metres per stride cycle multiplier (longer stride)
+    weightDrop: 1,          // heavy footfall pelvis drop + bob weight
+    turnThresholdDeg: 60,   // turn-in-place shuffle trigger angle
+    breatheShoulder: 0,     // subtle breathing shoulder rise (degrees)
+    uprightIdle: 0,         // majestic upright idle correction (degrees)
+    dipGain: 1,             // counter-strafe head dip gain
+    castKick: false,        // palm-forward arcane fire kick pose
+    castKickGain: 1,
+    capeKick: 0,            // cloth impulse on fire (opposite velocity flare)
+    capeWhip: 0,            // cloth impulse on counter-strafe reversal
+    dynamicTurnStep: 65,    // step threshold used by the dramatic turn-in-place
+    turnStepBoost: 1,
+  }, rig.animStyle || {});
   const restPos = new Map();
   const restQuat = new Map();
   for (const name of Object.keys(bones)) {
@@ -88,6 +104,9 @@ export function createAnimGraph(rig, opts = {}) {
     ragdollSeed: 0,
     ragdollTime: 0,
     lastShotSeq: 0,
+    seenShotSeq: 0,
+    castT: 0,
+    castSide: 'L',
     armed: true,
     groundY: 0,
     fkWeapon: { lower: 0, swapLag: 0 },
@@ -189,8 +208,8 @@ export function createAnimGraph(rig, opts = {}) {
     S.ragdolled = true;
     rig.setRagdoll(true);
     if (rig.weapon3P && rig.weapon3P.group) rig.weapon3P.group.visible = false;
-    // cloth chains are anchored to the live skeleton; hide the garment during the ragdoll handoff
-    if (rig.groups && rig.groups.garment) rig.groups.garment.visible = false;
+    // Garments stay attached: cloth chains are anchored to the live skeleton (Hips chunk + torso), so the
+    // cape/hood slump and drop to the ground with the torso instead of being hidden.
     rig.root.updateMatrixWorld(true);
 
     const invRootQ = rig.root.getWorldQuaternion(_q1).invert();
@@ -261,6 +280,8 @@ export function createAnimGraph(rig, opts = {}) {
       c.bone.quaternion.copy(S.ragdollRootQuatInv).multiply(c.worldQuat);
     }
     rig.root.updateMatrixWorld(true);
+    // keep the cloth deflectors on the collapsed ragdolled limbs / torso so the cape drapes over them
+    updateClothColliders();
   }
 
   function restoreFromRagdoll() {
@@ -274,7 +295,6 @@ export function createAnimGraph(rig, opts = {}) {
     S.ragdolled = false;
     rig.setRagdoll(false);
     if (rig.weapon3P && rig.weapon3P.group) rig.weapon3P.group.visible = rig.weapon3P.category !== 'none';
-    if (rig.groups && rig.groups.garment) rig.groups.garment.visible = true;
     S.kick = 0; S.dip = 0; S.dipVel = 0; S.flinchP = 0; S.flinchR = 0; S.flinchPV = 0; S.flinchRV = 0;
     S.pelvisDrop = 0; S.phase = 0; S.moveBlend = 0; S.landT = 0;
     rig.root.updateMatrixWorld(true);
@@ -310,11 +330,13 @@ export function createAnimGraph(rig, opts = {}) {
     S.bodyYaw += clamp(yawDelta, -maxTurn, maxTurn);
     const speed = Math.hypot(vel.x, vel.z);
     const remainingYaw = wrapPi(aimYaw - S.bodyYaw);
-    const wantShuffle = speed < 0.35 && Math.abs(remainingYaw) > 60 * D2R;
+    const turnThreshold = (Math.abs(remainingYaw) > style.dynamicTurnStep * D2R && style.turnThresholdDeg > 60)
+      ? style.dynamicTurnStep : style.turnThresholdDeg;
+    const wantShuffle = speed < 0.35 && Math.abs(remainingYaw) > turnThreshold * D2R;
     if (wantShuffle) {
-      S.shuffle = Math.min(1, S.shuffle + dt * 9);
+      S.shuffle = Math.min(1, S.shuffle + dt * 9 * style.turnStepBoost);
       S.shuffleDir = remainingYaw > 0 ? 1 : -1;
-      S.shufflePhase += dt * (7.5 + Math.abs(remainingYaw) * 2.2);
+      S.shufflePhase += dt * (7.5 + Math.abs(remainingYaw) * 2.2) * style.turnStepBoost;
     } else {
       S.shuffle = Math.max(0, S.shuffle - dt * 7);
     }
@@ -349,7 +371,7 @@ export function createAnimGraph(rig, opts = {}) {
     // Stride phase advances with travelled distance (decoupled from tick rate).
     const dirActivity = clamp01(Math.hypot(wFwd, wSide) * 1.15);
     if (onGround && S.moveBlend > 0.02) {
-      const cycleDist = mix(1.25, 2.65, S.runBlend) * (1 - 0.2 * S.crouchBlend);
+      const cycleDist = mix(1.25, 2.65, S.runBlend) * (1 - 0.2 * S.crouchBlend) * style.cycleDistScale;
       S.phase += (speed / Math.max(0.2, cycleDist)) * Math.PI * 2 * dt;
     }
 
@@ -373,12 +395,14 @@ export function createAnimGraph(rig, opts = {}) {
     // LAYER 1 — BASE LOCOMOTION (Hips, Spine, legs)
     // ===========================================================================
     const hipsDrop = S.crouchBlend * 0.25 * H * 0.78 + landComp * 0.075 * (H / 1.8);
-    const bobAmp = S.moveBlend * (0.012 + 0.022 * S.runBlend) * (H / 1.8);
+    const bobAmp = S.moveBlend * (0.012 + 0.022 * S.runBlend) * (H / 1.8) * style.weightDrop;
     const bob = -Math.abs(Math.sin(S.phase)) * bobAmp * (0.5 + 0.5 * dirActivity) * speedT;
     const breathe = Math.sin(S.time * 1.6) * 0.004 * (1 - S.runBlend) * (H / 1.8);
-    const hipsOffsetY = -hipsDrop + bob + breathe + S.airTime * 0.0;
+    // heavy footfall: extra pelvis drop on each boot plant
+    const footfall = -Math.pow(Math.abs(Math.sin(S.phase)), 3) * 0.014 * (style.weightDrop - 1) * S.moveBlend * (H / 1.8) * (0.6 + 0.4 * S.runBlend);
+    const hipsOffsetY = -hipsDrop + bob + breathe + footfall + S.airTime * 0.0;
 
-    const amp = mix(20, 41, S.runBlend) * S.moveBlend * dirActivity * (1 - 0.30 * S.crouchBlend);
+    const amp = mix(20, 41, S.runBlend) * S.moveBlend * dirActivity * (1 - 0.30 * S.crouchBlend) * style.strideAmpScale;
     const kneeAmp = mix(28, 62, S.runBlend) * S.moveBlend * dirActivity * (1 - 0.15 * S.crouchBlend);
 
     for (let side = 0; side < 2; side++) {
@@ -416,6 +440,14 @@ export function createAnimGraph(rig, opts = {}) {
     addE('Spine', (localF / maxRun) * 3.0 + S.crouchBlend * 7.0 + landComp * 6.0 + Math.sin(S.phase * 2) * 0.8 * S.moveBlend, -S.shuffleDir * Math.sin(S.shufflePhase) * 4 * S.shuffle, (localR / maxRun) * 1.8);
 
     function airPoseLean(s) { return clamp01(s.airTime * 7) * (s.wasGrounded ? 0 : 1); }
+
+    // Hero upright idle posture (majestic stance: shoulders back, chin slightly down)
+    if (style.uprightIdle) {
+      addE('Spine', -style.uprightIdle * 0.75, 0, 0);
+      addE('Spine1', -style.uprightIdle * 0.5, 0, 0);
+      addE('Neck', style.uprightIdle * 0.35, 0, 0);
+      addE('Head', style.uprightIdle * 0.55, 0, 0);
+    }
 
     // ===========================================================================
     // LAYER 2 — UPPER-BODY ACTION (Spine1 and above, masked)
@@ -523,9 +555,14 @@ export function createAnimGraph(rig, opts = {}) {
     // ===========================================================================
     // LAYER 3 — PROCEDURAL ADDITIVE
     // ===========================================================================
-    // Counter-strafe head dip on rapid velocity reversals
+    // Counter-strafe head dip on rapid velocity reversals (+ optional cape whip)
     if (Math.abs(localR) > 0.25 && Math.abs(S.prevStrafe) > 1.25 && Math.sign(localR) !== Math.sign(S.prevStrafe)) {
-      S.dipVel += 1.15;
+      S.dipVel += 1.15 * style.dipGain;
+      if (rig.cloth && style.capeWhip > 0) {
+        const sgn = Math.sign(localR || 1);
+        _v6.set(Math.cos(S.bodyYaw) * sgn, 0.45, -Math.sin(S.bodyYaw) * sgn).normalize();
+        rig.cloth.impulse(_v6, style.capeWhip);
+      }
     }
     S.prevStrafe = localR;
     // firing kick / recovery (exponential)
@@ -543,8 +580,46 @@ export function createAnimGraph(rig, opts = {}) {
 
     // Apply additive contributions
     addE('Spine1', S.kick * 1.6 - S.dip * 1.6, 0, 0);
-    addE('Head', -S.flinchP * 0.55, 0, -S.flinchR * 0.6 + S.dip * 2.2 * Math.sign(localR || 1));
+    addE('Head', -S.flinchP * 0.55, 0, -S.flinchR * 0.6 + S.dip * 2.2 * style.dipGain * Math.sign(localR || 1));
     addE('Neck', -S.flinchP * 0.25, 0, -S.flinchR * 0.25);
+
+    // Subtle breathing shoulder rise (hero idle)
+    if (style.breatheShoulder) {
+      const br = Math.sin(S.time * 1.35) * style.breatheShoulder;
+      addE('Shoulder_L', 0, 0, br);
+      addE('Shoulder_R', 0, 0, -br);
+      addE('Spine1', -br * 0.35, 0, 0);
+    }
+
+    // Signature palm-forward arcane fire kick + cloak flare opposite shot velocity
+    if (style.castKick) {
+      const w3 = rig.weapon3P;
+      const cCat = ws ? ws.category : 'rifle';
+      const armedNow = !!w3 && cCat !== 'none' && rig.weaponPlayerAttached !== false;
+      if (S.lastShotSeq !== S.seenShotSeq) {
+        S.seenShotSeq = S.lastShotSeq;
+        S.castT = 1;
+        S.castSide = (armedNow && w3.side === 'left') ? 'R' : armedNow ? 'L' : 'R';
+        if (rig.cloth && style.capeKick > 0) {
+          _v6.set(-Math.sin(S.bodyYaw) * 0.6, 0.9, -Math.cos(S.bodyYaw) * 0.6).normalize();
+          rig.cloth.impulse(_v6, style.capeKick);
+        }
+      }
+      S.castT *= Math.exp(-dt / 0.085);
+      if (S.castT < 0.004) S.castT = 0;
+      if (S.castT > 0.002) {
+        const c = Math.min(1.25, S.castT * style.castKickGain);
+        const tag = S.castSide;
+        const dirSign = tag === 'L' ? 1 : -1;
+        addE('Spine1', -5 * c, dirSign * 9 * c, 0);
+        addE('Head', 3 * c, -dirSign * 6 * c, 0);
+        addE('Shoulder_' + tag, 0, -dirSign * 7 * c, 0);
+        addE('UpperArm_' + tag, -86 * c, dirSign * 6 * c, 0);
+        addE('Forearm_' + tag, -9 * c, 0, 0);
+        addE('Hand_' + tag, -54 * c, 0, 0);
+        if (tag === 'L') skipLeftIK = true;
+      }
+    }
     // flinch displacement written to Head bone local position after euler application (below)
     const flinchShift = _v1.set(clamp(S.flinchR * 0.0022, -0.02, 0.02), -S.dip * 0.028, clamp(-S.flinchP * 0.0015, -0.012, 0.012));
 

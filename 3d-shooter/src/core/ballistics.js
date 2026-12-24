@@ -1,8 +1,17 @@
 // 3d-shooter/src/core/ballistics.js
 // Hitgroup multipliers, ray vs. hitgroup capsule tests and the single-floor damage pipeline:
-// dmg = floor(baseDamage * RangeModifier^(dist/500) * hitgroup * armorPen * wallPen)
+// CS2 falloff is RangeModifier^(distance_in_Hammer_units / 500); 500 HU ~= 12.7 m, so the meter distance
+// is converted to Hammer units before the exponent. One Math.floor() at the very end.
+// dmg = floor(baseDamage * RangeModifier^(distMeters * HU_PER_METER / 500) * hitgroup * armorPen * wallPen)
 
 import { HITGROUPS } from './constants.js';
+
+// Source engine scale: 1 meter = 39.3701 Hammer units (1 HU = 0.0254 m).
+export const HU_PER_METER = 39.3701;
+// 500 Hammer units expressed in meters (~12.7 m).
+export const FALLOFF_REF_METERS = 500 / HU_PER_METER;
+// Convert a meter distance to the Hammer-unit distance used by the CS2 falloff table.
+export function metersToHammerUnits(distanceMeters) { return distanceMeters * HU_PER_METER; }
 
 export const HITGROUP_MULT = Object.freeze({
   HEAD: HITGROUPS.HEAD.mult,
@@ -13,7 +22,8 @@ export const HITGROUP_MULT = Object.freeze({
 
 export function computeDamage({ baseDamage, rangeModifier = 0.98, distance = 0, hitgroup = 'CHEST_ARMS', armorPen = 1.0, wallPen = 1.0 }) {
   const hg = typeof hitgroup === 'string' ? (HITGROUP_MULT[hitgroup] ?? 1.0) : hitgroup;
-  return Math.floor(baseDamage * Math.pow(rangeModifier, distance / 500) * hg * armorPen * wallPen);
+  const hammerDistance = metersToHammerUnits(distance);
+  return Math.floor(baseDamage * Math.pow(rangeModifier, hammerDistance / 500) * hg * armorPen * wallPen);
 }
 
 // Distance between point p and segment a-b (squared avoided for clarity). Returns closest point in out.

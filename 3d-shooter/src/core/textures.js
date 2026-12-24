@@ -197,6 +197,30 @@ const RECIPES = {
       return clamp01(0.5 + radial * 0.22 + lattice * 0.28);
     },
   },
+  // Doctor Doom gauntlet palm vent: MAER.B emissive mask is fully lit for the emerald arcane glow.
+  arcaneEmerald: {
+    base: [0.16, 0.70, 0.34], metallic: 0.18, roughness: 0.34, metalVar: 0.03, roughVar: 0.06, aoDepth: 0.3,
+    normStrength: 1.8, albedoContrast: 0.2, emissive: 0.92,
+    height(u, v) {
+      const slot = Math.abs(fract(u * 5) - 0.5);
+      const groove = 1 - sstep(0.02, 0.16, Math.abs(slot - 0.25));
+      const band = Math.sin(v * Math.PI);
+      const fine = fbm(u, v, 14, 2, 97);
+      return clamp01(0.44 - groove * 0.30 + band * 0.22 + fine * 0.12);
+    },
+  },
+  // Dark organic eye behind the mask cavities: near-black iris with a faint amber emissive glint.
+  eyeOrganic: {
+    base: [0.10, 0.075, 0.05], metallic: 0.0, roughness: 0.10, metalVar: 0.0, roughVar: 0.05, aoDepth: 0.5,
+    normStrength: 1.2, albedoContrast: 0.2, emissive: 0.42,
+    height(u, v) {
+      const dx = u - 0.5, dy = v - 0.5;
+      const r = Math.sqrt(dx * dx + dy * dy) * 2.0;
+      const iris = 1 - sstep(0.10, 0.34, r);
+      const pupil = 1 - sstep(0.0, 0.16, r);
+      return clamp01(0.55 - pupil * 0.40 + iris * 0.18 + fbm(u, v, 10, 2, 113) * 0.12);
+    },
+  },
 };
 
 const SURFACE_SETS = new Map();
@@ -249,7 +273,7 @@ function buildSurfaceSet(name) {
       const rough = clamp01(recipe.roughness + (n1 - 0.5) * recipe.roughVar * 2);
       maer[i4 + 0] = Math.round(metal * 255);
       maer[i4 + 1] = Math.round(clamp01(ao) * 255);
-      maer[i4 + 2] = 0; // emissive mask off by default
+      maer[i4 + 2] = Math.round(clamp01(recipe.emissive ?? 0) * 255); // emissive mask (MAER.B)
       maer[i4 + 3] = Math.round(rough * 255);
 
       // --- Tangent-space micro-normal from height field ---

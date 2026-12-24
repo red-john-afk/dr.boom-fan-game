@@ -4,7 +4,7 @@
 export const VIEWMODEL = Object.freeze({
   fovMin: 60,
   fovMax: 68,
-  fovDefault: 64,
+  fovDefault: 60,
   // CS-style slider slots. X[-2.5, 2.5]=1, Y[-2, 2]=1, Z[-2, 2]=-1.
   offsets: Object.freeze({
     x: Object.freeze({ min: -2.5, max: 2.5, def: 1.0 }),
@@ -96,8 +96,8 @@ export const RIM_LUT_STOPS = Object.freeze({
 // Rim pass rule sets: enemy dominance + distance scaling (wider/stronger rim as distance grows).
 export const RIM_PRESETS = Object.freeze({
   ENEMY: Object.freeze({
-    lut: 'enemy', dominance: 1.0, intensity: 2.1,
-    powerNear: 2.4, powerFar: 1.25, gainNear: 0.72, gainFar: 1.42,
+    lut: 'enemy', dominance: 1.0, intensity: 0.82,
+    powerNear: 2.6, powerFar: 1.5, gainNear: 0.36, gainFar: 0.80,
     distNear: 1.2, distFar: 14.0,
   }),
   ALLY: Object.freeze({

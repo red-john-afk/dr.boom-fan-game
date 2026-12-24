@@ -16,6 +16,7 @@ import {
 import { applyVertexZone, ZONE } from '../core/textures.js';
 import { createClothSolver } from '../core/cloth.js';
 import { rayCapsule } from '../core/ballistics.js';
+import { ribbonGeometry } from '../core/geoBatch.js';
 
 const _p = new THREE.Vector3();
 const _a = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } };
@@ -51,6 +52,8 @@ export function createCharacterRig(cfg = {}) {
     garmentY: 0.215 * H,
     garmentZ: -0.135 * k,
   };
+  // Hero-specific proportion overrides (e.g. broader/narrower shoulder joints) without touching the shared contract.
+  if (cfg.dimsOverride) Object.assign(dims, cfg.dimsOverride);
 
   const root = new THREE.Group();
   root.name = `Rig_${cfg.id || 'character'}`;
@@ -158,6 +161,8 @@ export function createCharacterRig(cfg = {}) {
     bodyYawProvider: null,
     cloth: null,
     clothChains: [],
+    customHitgroups: cfg.hitgroups || null,
+    animStyle: cfg.animStyle || null,
     weapon3P: null,
     viewmodel: null,
     anim: null,
@@ -195,7 +200,7 @@ export function createCharacterRig(cfg = {}) {
   // ---- Camera / render state hooks ------------------------------------------------------------
   rig.setFirstPerson = function setFirstPerson(on) {
     rig.firstPerson = !!on;
-    for (const m of parts.hideFP) m.visible = !on;
+    for (const m of parts.hideFP) { if (m.userData && m.userData.socketMarker) continue; m.visible = !on; }
   };
 
   rig.setFaction = function setFaction(kind) {
@@ -376,15 +381,27 @@ export function buildDynamicCloth(rig, spec = {}) {
       iterations: ch.iterations,
     });
     // ribbon quads attached to each bone (bone origin = top of segment, hangs along -Y)
+    // Optional ch.ribbon: tapered, pleated cloth strip (hero cloaks) instead of a flat plane.
     const width = (ch.width || 0.2) * (rig.dims.scale);
     const segLen = ch.segmentLength;
+    const rib = ch.ribbon || null;
     for (let i = 0; i < chain.boneCount; i++) {
-      const geo = new THREE.PlaneGeometry(width, segLen);
+      let geo, meshPos;
+      if (rib) {
+        const t0 = i / chain.boneCount, t1 = (i + 1) / chain.boneCount;
+        const wT = (rib.wTop + (rib.wBottom - rib.wTop) * t0) * rig.dims.scale;
+        const wB = (rib.wTop + (rib.wBottom - rib.wTop) * t1) * rig.dims.scale;
+        geo = ribbonGeometry(wT, wB, segLen, { pleats: rib.pleats, pleatDepth: rib.pleatDepth, phase: rib.phase || 0, nu: rib.nu ?? 4, nv: rib.nv ?? 2 });
+        meshPos = [0, 0, 0];
+      } else {
+        geo = new THREE.PlaneGeometry(width, segLen);
+        meshPos = [0, -segLen / 2, 0];
+      }
       const mesh = rig.addMesh({
         parent: chain.bones[i],
         geometry: geo,
         material: ch.material,
-        position: [0, -segLen / 2, 0],
+        position: meshPos,
         rotation: [0, 0, 0],
         zone: ch.zone || ZONE.CLOTH,
         rim: ch.rim !== false,
@@ -417,6 +434,7 @@ export function attachVFXSockets(rig, spec = []) {
     applyVertexZone(marker.geometry, ZONE.NONE);
     marker.layers.set(LAYERS.WORLD);
     marker.visible = rig.showSockets;
+    marker.userData.socketMarker = true; // visibility is owned by setShowSockets, never by the F5 first-person pass
     sock.add(marker);
     sock.userData.marker = marker;
     rig.sockets[s.name] = sock;
@@ -433,6 +451,7 @@ export function attachVFXSockets(rig, spec = []) {
  * They are completely decoupled from armor plates, capes and hair meshes.
  */
 export function getHitgroups(rig, out = []) {
+  if (typeof rig.customHitgroups === 'function') return rig.customHitgroups(rig, out);
   out.length = 0;
   const d = rig.dims;
   const H = d.height * d.scale > 0 ? d.height : 1.8;
