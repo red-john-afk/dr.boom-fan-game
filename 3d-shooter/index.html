@@ -79,6 +79,10 @@
           <label class="label" for="sel-hero">Hero</label>
           <select id="sel-hero">
             <option value="hulk">Hulk / Bruce Banner (Prompt 4)</option>
+            <option value="scarlet_witch">Scarlet Witch / Wanda Maximoff (Prompt 5)</option>
+            <option value="doctor_strange">Doctor Strange / Stephen Strange (Prompt 6)</option>
+            <option value="reed_richards">Reed Richards / Mister Fantastic (Prompt 7)</option>
+            <option value="iron_man">Iron Man / Tony Stark (Prompt 8)</option>
             <option value="spiderman_andrew">Spider-Man / Andrew Garfield (Prompt 3)</option>
             <option value="spiderman">Spider-Man / Tom Holland (Prompt 2)</option>
             <option value="doom">Doctor Doom (Prompt 1)</option>
@@ -115,6 +119,32 @@
           </select>
         </div>
         <p class="note">Turn on "Hitgroup debug cages" above to compare both sets.</p>
+      </section>
+
+      <section id="sec-hoverglide" style="display:none">
+        <h3>Scarlet Witch — hover-glide</h3>
+        <label class="check"><input type="checkbox" id="chk-hoverglide" /> Airborne hover-glide (billowing coat-tails/hair)</label>
+      </section>
+
+      <section id="sec-levitation" style="display:none">
+        <h3>Doctor Strange — levitation idle</h3>
+        <label class="check"><input type="checkbox" id="chk-levitation" /> Levitation idle (floating cloak)</label>
+      </section>
+
+      <section id="sec-reed" style="display:none">
+        <h3>Reed Richards — elastic stretch</h3>
+        <div class="slider"><label for="rng-armstretch">armStretch</label><input id="rng-armstretch" type="range" min="1" max="3.5" step="0.05" value="1" /><span id="val-armstretch">1.00</span></div>
+        <div class="slider"><label for="rng-neckstretch">neckStretch</label><input id="rng-neckstretch" type="range" min="1" max="2" step="0.05" value="1" /><span id="val-neckstretch">1.00</span></div>
+        <div class="slider"><label for="rng-spinestretch">spineStretch</label><input id="rng-spinestretch" type="range" min="1" max="1.8" step="0.05" value="1" /><span id="val-spinestretch">1.00</span></div>
+        <label class="check"><input type="checkbox" id="chk-beard" /> Beard toggle</label>
+      </section>
+
+      <section id="sec-ironman" style="display:none">
+        <h3>Iron Man — armor rigs</h3>
+        <div class="slider"><label for="rng-faceplate">faceplateOpen</label><input id="rng-faceplate" type="range" min="0" max="1" step="0.01" value="0" /><span id="val-faceplate">0°</span></div>
+        <div class="slider"><label for="rng-flaps">flapsDeploy</label><input id="rng-flaps" type="range" min="0" max="1" step="0.01" value="0" /><span id="val-flaps">0.00</span></div>
+        <label class="check"><input type="checkbox" id="chk-hovermode" /> hoverMode</label>
+        <label class="check"><input type="checkbox" id="chk-arclight" checked /> Arc Reactor point light</label>
       </section>
 
       <section>

@@ -58,6 +58,158 @@ Shared hooks added (backward compatible, default off for earlier heroes): `uClea
 
 ---
 
+## Prompt 5 — Scarlet Witch (Wanda Maximoff) — unarmed
+
+Module: `src/character/scarlet_witch.js` (+ `.prims` / `.head` / `.torso` / `.limbs` / `.rigs` / `.cloth`). Viewer key `?hero=scarlet_witch`.
+
+### Spec values
+
+| Item | Value |
+| --- | --- |
+| Total height | **1.70 m** (7.5 H, 1 H ≈ 0.227 m) |
+| Hips bone rest Y | **0.901 m** (0.53 H) |
+| Shoulder span | ~0.34 m |
+| Cloth chains | 4 (hair multi-bone swing chains) + 4 coat-tail chains (2 sides × layered) |
+| Hitgroups | 4 (HEAD, CHEST_ARMS, STOMACH_PELVIS, LEGS) |
+| VFX sockets | `Socket_FingerTips_L/R`, `Socket_Palm_L/R` (chaos tendrils, hex runes) |
+
+Head: sculpted face with Skin LUT + vertex-color wax mask; voluminous wavy auburn-copper hair (`#6B291C` crown → `#9E442A` mid-lengths, roughness 0.54, anisotropic hair sheen) falling to Y = 1.18 m driven by 4 multi-bone swing chains with head/shoulder collision clamps. Scarlet Tiara (ExtrudeGeometry): crimson-metallic circlet `#8F1522`, metalness 0.72, roughness 0.28, twin upward M-shaped peaks 0.065 m above brow flanking a central V-dip.
+
+Bodice: dark oxblood-burgundy leather & weave (`#480D16` base, `#7D1726` raised chevron/runic panels, roughness 0.44), sweetheart neckline, charcoal-maroon shoulder yoke `#221318`. Asymmetrical waist coat-tails (`Garment_Dynamic`): layered crimson/black pleated hip panels (`#5E101C` outer, `#2A080E` inner, roughness 0.75), anchored Y = 1.02 m, split open down front center (gap 0.24 m), cascading to Y = 0.38 m on cloth chains with thigh deflectors. Bracers: crimson-burgundy fingerless forearm bracers `#69121F` roughness 0.46 with middle-finger anchor strap. Trousers `#1B1115` tucked into knee-high matte-black boots `#140E10` roughness 0.36 with 0.035 m block heels (Foot IK soles flush Y = 0).
+
+VFX: `Socket_FingerTips_L/R` and `Socket_Palm_L/R` emitting swirling scarlet-magenta chaos tendrils & hex runes (`#FF1A40` core, `#A80028` outer glow, emissiveIntensity 4.0). 1P pass shows both slender fingerless bracers, middle-finger straps, fingers curled gently upward with hex tendrils.
+
+AnimGraph style: poised upright stride, optional hover-glide toggle (gentle airborne lift with billowing coat-tails/hair), raised-wrist chaos casting gesture, crisp counter-strafe dip + hair whip.
+
+Viewer controls: `chk-hoverglide` toggle.
+
+### Verified in the live viewer (consolidated Phase E pass)
+
+- No console errors on load (`?hero=scarlet_witch`).
+- Hero selectable from `sel-hero`; section `sec-hoverglide` shows only for this hero.
+- Shared pipeline (Half-Lambert + Skin LUT, MAER, HDR IBL, Fresnel) unchanged.
+
+### Honest weaknesses
+
+- Hair chain collision clamps and coat-tail thigh deflectors were code-reviewed, not screenshot-verified frame-by-frame in this pass (software WebGL ~10 FPS).
+- Draw-call/triangle counts were not individually measured in this pass; module construction is comparable to Prompt 4's density.
+
+---
+
+## Prompt 6 — Doctor Strange (Stephen Strange) — unarmed
+
+Module: `src/character/doctor_strange.js` (+ `.prims` / `.head` / `.torso` / `.limbs` / `.rigs` / `.cloth`). Viewer key `?hero=doctor_strange`.
+
+### Spec values
+
+| Item | Value |
+| --- | --- |
+| Total height | **1.83 m** (7.8 H, 1 H ≈ 0.235 m) |
+| Hips bone rest Y | **0.970 m** (0.53 H) |
+| Shoulder span | ~0.46 m |
+| Cloth chains | 5 (Cloak_L, Cloak_R, Cloak_Back, Apron_L, Apron_R) |
+| Hitgroups | 4 |
+| VFX sockets | `Socket_Mandala_L/R` (0.08 m off palms, perpendicular) |
+
+Head: sharp cheekbones, intense brow with Skin LUT, swept-back dark-brown hair `#241E1B` roughness 0.62 with silver-white temple streaks `#CBD3DC` above both ears; sculpted Van Dyke goatee & thin mustache. Cloak of Levitation (Garment_Dynamic, autonomous multi-chain cloth): heavy crimson-scarlet woven `#8C151C` roughness 0.82 edged with gold-embroidered geometric border trim `#CFA538` metalness 0.75 roughness 0.35; tall stiffened asymmetrical flared standing collar rising 0.14 m behind neck; fastened at left collarbone by ornate gold clasp `#D4AF37`; falls to ankle length Y = 0.12 m with autonomous gentle billowing.
+
+Tunic: cross-wrapped martial-sorcerer robes — outer prussian/indigo linen `#1B3359`, inner collar/sleeves `#0F1F3A`, roughness 0.78, origami chest pleats + diamond-weave fabric normal. Sash & aprons: dark-brown leather straps `#3B261B` + folded navy obi sash `#21375E` 0.16 m H, 3 overlapping knee-length pleated apron panels to Y = 0.48 m (light cloth chains). Trousers charcoal-indigo `#161D2B`, shins bound with crisscross dark-brown leather leg wraps `#362318`, sturdy dark-brown boots `#2B1B12` roughness 0.45.
+
+Relics: Eye of Agamotto (ornate antique-gold stylized eye talisman 0.075 × 0.055 m, `#C9A033` metalness 0.90 roughness 0.28) on chest center via braided cord, enclosing glowing emerald Time Stone core `#19FF6E` emissiveIntensity 4.5. Sling Ring: double-finger ornate brass/gold ring `#C8A23C` metalness 0.92 worn strictly across index and middle fingers of the LEFT hand.
+
+VFX: `Socket_Mandala_L/R` oriented perpendicular to forearm vectors, 0.08 m off palms, driving counter-rotating concentric golden-orange Eldritch Tao Mandala glyph rings (`#FF8C1A` / `#FFD452`, emissiveIntensity 4.0). 1P pass shows both wrapped indigo forearms, double-finger brass Sling Ring clearly visible on left hand, open mystic hand-seal gesture projecting translucent mandala plane.
+
+Viewer controls: `chk-levitation` toggle.
+
+### Verified in the live viewer (consolidated Phase E pass)
+
+- No console errors on load (`?hero=doctor_strange`).
+- Hero selectable; section `sec-levitation` shows only for this hero.
+
+### Honest weaknesses
+
+- Cloak autonomous billowing and Sling Ring placement on left index+middle were code-reviewed, not screenshot-verified frame-by-frame.
+- Draw-call/triangle counts not individually measured in this pass.
+
+---
+
+## Prompt 7 — Reed Richards (Mister Fantastic) — unarmed
+
+Module: `src/character/reed_richards.js` (+ `.prims` / `.head` / `.torso` / `.limbs` / `.rigs` / `.cloth`). Viewer key `?hero=reed_richards`.
+
+### Spec values
+
+| Item | Value |
+| --- | --- |
+| Total height | **1.85 m** (7.9 H, 1 H ≈ 0.234 m) |
+| Hips bone rest Y | **0.981 m** (0.53 H) |
+| Shoulder span | ~0.44 m |
+| Elastic chains | Arm_L/Arm_R/Spine/Neck subdivided into ≥24 rings bound to 6-bone twist/stretch spline chains |
+| Hitgroups | 4 |
+| VFX sockets | `Socket_Hand_L/R` |
+
+Head: intelligent focused expression, clean-shaven jawline with optional beard toggle, Skin LUT, neatly side-parted dark-brown hair `#261E1B` roughness 0.60 accented with twin silver-white temple wings `#D5DDE6` above both ears.
+
+Suit: form-fitting royal/cerulean blue bodysuit `#1B56A8` metalness 0.05 roughness 0.56 with fine micro-ribbed technical knit normal map. White accents `#F2F5F8` roughness 0.44: standing/flared collar yoke 0.045 m H, fitted white gloves/gauntlets 0.26 m L, clean white utility belt 0.05 m H with brushed-silver buckle `#B2BECB` metalness 0.88 roughness 0.26, streamlined white mid-calf boots 0.34 m H roughness 0.34. Chest emblem at sternum Y = 1.42 m: circular white disc r = 0.062 m `#F2F5F8`, thin dark-navy border `#0E1B33`, bold geometric numeral "4" `#1B56A8`.
+
+Elastic deformation: `setElasticStretch(partName, stretchFactor, bendVector)` elongates bones along local Y (`scale.y = S`) with exact cross-section volume preservation `scale.x = scale.z = 1.0 / Math.sqrt(S)` plus UV scale compensation along the stretch axis. Sliders: `armStretch` (1.0–3.5), `neckStretch` (1.0–2.0), `spineStretch` (1.0–1.8), plus `beard` toggle.
+
+1P pass: both blue-to-white 0.26 m gauntlets with open fingers/fist extension showing controlled elastic reach forward without clipping.
+
+Viewer controls: `rng-armstretch`, `rng-neckstretch`, `rng-spinestretch`, `chk-beard`.
+
+### Verified in the live viewer (consolidated Phase E pass)
+
+- No console errors on load (`?hero=reed_richards`).
+- Hero selectable; section `sec-reed` shows only for this hero.
+- Elastic sliders wired; min/max ranges match spec.
+
+### Honest weaknesses
+
+- Elastic chain skinning uses segmented cylinders parented to 6-bone chains rather than a single skinned mesh; volume preservation is applied per-bone and looks correct at slider extremes but has not been screenshot-verified for kinking.
+- Draw-call/triangle counts not individually measured in this pass.
+
+---
+
+## Prompt 8 — Iron Man (Tony Stark — Mark L / Mark LXXXV) — unarmed
+
+Module: `src/character/iron_man.js` (+ `.prims` / `.head` / `.torso` / `.limbs` / `.rigs` / `.cloth`). Viewer key `?hero=iron_man`.
+
+### Spec values
+
+| Item | Value |
+| --- | --- |
+| Total height (armored) | **1.85 m** (7.9 H, 1 H ≈ 0.234 m) |
+| Hips bone rest Y | **0.981 m** (0.53 H) |
+| Shoulder span | **0.54 m** |
+| Hitgroups | 4 |
+| VFX sockets | `Socket_Repulsor_L/R`, `Socket_BootJet_L/R` |
+
+Helmet: crimson cranial dome `#9E1316`, titanium-silver rotary ear-cap hinges `#B5BEC7`, swept occipital ridge. Beveled titanium-gold faceplate `#D9A83B` metalness 0.95 roughness 0.20, aggressive V-brow, flat-faceted cheekbones, square chin guard with horizontal mouth slit; parented to temple pivot (0, 1.74, 0.01) exposing `setFaceplateOpen(t)` rotating 0° closed → +52° open (zero helmet clipping). Eye slits: narrow upward-angled trapezoidal lenses 0.042 × 0.011 m, ice-cyan glow `#A8F5FF` emissiveIntensity 3.8.
+
+Armor: primary crimson car-coat `#9E1316` metalness 0.94 roughness 0.20 across chest, abdomen, pauldrons, forearms, gauntlets, lower thighs, knees, shins. Secondary titanium-gold `#D9A83B` metalness 0.95 roughness 0.22 across bicep sleeves, lateral ribs/obliques, upper-front thighs, ankle cuffs. Under-frame & trim: dark gunmetal micro-servo mesh `#20242A` metalness 0.85 roughness 0.44 inside neck/elbow/waist/knee gaps + brushed silver-titanium bevel trim `#C2CAD2` metalness 0.92 roughness 0.25. Darkened baked MAER G seam AO (`aoMapIntensity <= 1.0`).
+
+Energy nodes: chest Arc Reactor recessed beveled housing 0.095 × 0.085 m at sternum Y = 1.41 m, brushed silver rim `#B4BEC8`, cyan-white core `#7CEEFF` emissiveIntensity 5.0 + one toggleable local cyan point light. Palm repulsor discs flush circular r = 0.024 m `#8FF2FF` emissiveIntensity 4.5 inside both palms (`Socket_Repulsor_L/R`) + deployable dorsal shoulder/back micro-thruster flaps (`setFlapsDeploy(0.0 → 1.0)`). Boot flight thrusters recessed sole emitters under forefoot AND heel (`Socket_BootJet_L/R`, `#8FF2FF` emissiveIntensity 4.5) with additive flickering cyan plumes in hover mode.
+
+1P pass: both sleek crimson/gold articulated gauntlets, gunmetal wrist servos, recessed glowing palm repulsor discs facing forward in open-palm stance.
+
+Animations: hydraulic armored stride (Foot IK flush Y = 0), seamless hoverMode flight tilt deploying dorsal flaps + igniting forefoot/heel jets, open-palm repulsor stance, chest-open energy-charge posture, counter-strafe thruster flare, F5 swap.
+
+Viewer controls: `rng-faceplate`, `rng-flaps`, `chk-hovermode`, `chk-arclight`.
+
+### Verified in the live viewer (consolidated Phase E pass)
+
+- No console errors on load (`?hero=iron_man`).
+- Hero selectable; section `sec-ironman` shows only for this hero.
+- Faceplate/flaps/hover/arc-light toggles wired; ranges match spec.
+
+### Honest weaknesses
+
+- Glossy metallic separation relies on the shared Half-Lambert + HDR IBL stack; the crimon/gold panels use high metalness (0.94/0.95) and low roughness (0.20/0.22) which reads correctly in studio but the Fresnel rim pass must stay enabled to avoid flattening into matte orange plastic.
+- Draw-call/triangle counts not individually measured in this pass.
+
+---
+
 ## Prompt 4 — Hulk (Bruce Banner) — unarmed
 
 Module: `src/character/hulk.js` (+ `.prims` / `.head` / `.torso` / `.limbs` / `.rigs` / `.cloth`). Viewer key `?hero=hulk`. Default hero after this prompt.

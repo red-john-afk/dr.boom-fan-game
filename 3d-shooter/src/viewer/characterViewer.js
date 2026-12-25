@@ -22,6 +22,10 @@ import { createDoctorDoom } from '../character/doom.js';
 import { createSpiderManTom } from '../character/spiderman_tom.js';
 import { createSpiderManAndrew } from '../character/spiderman_andrew.js';
 import { createHulk } from '../character/hulk.js';
+import { createScarletWitch } from '../character/scarlet_witch.js';
+import { createDoctorStrange } from '../character/doctor_strange.js';
+import { createReedRichards } from '../character/reed_richards.js';
+import { createIronMan } from '../character/iron_man.js';
 import { getViewmodelRig, getHitgroups } from '../character/characterBase.js';
 
 const ARENA_LIMIT = 5.4;
@@ -29,6 +33,10 @@ const ARENA_LIMIT = 5.4;
 // ?hero=hulk (default, Prompt 4) | ?hero=spiderman_andrew | ?hero=spiderman | ?hero=doom | ?hero=mannequin.
 const HERO_REGISTRY = Object.freeze({
   hulk: { label: 'Hulk / Bruce Banner (Prompt 4)', prompt: 4, create: (opts) => createHulk(opts) },
+  scarlet_witch: { label: 'Scarlet Witch / Wanda Maximoff (Prompt 5)', prompt: 5, create: (opts) => createScarletWitch(opts) },
+  doctor_strange: { label: 'Doctor Strange / Stephen Strange (Prompt 6)', prompt: 6, create: (opts) => createDoctorStrange(opts) },
+  reed_richards: { label: 'Reed Richards / Mister Fantastic (Prompt 7)', prompt: 7, create: (opts) => createReedRichards(opts) },
+  iron_man: { label: 'Iron Man / Tony Stark (Prompt 8)', prompt: 8, create: (opts) => createIronMan(opts) },
   spiderman_andrew: { label: 'Spider-Man / Andrew Garfield (Prompt 3)', prompt: 3, create: (opts) => createSpiderManAndrew(opts) },
   spiderman: { label: 'Spider-Man / Tom Holland (Prompt 2)', prompt: 2, create: (opts) => createSpiderManTom(opts) },
   doom: { label: 'Doctor Doom (Prompt 1)', prompt: 1, create: (opts) => createDoctorDoom(opts) },
@@ -225,6 +233,10 @@ export function startViewer() {
     snarl: 0, // Prompt 4 (Hulk): snarlIntensity morph base 0..1
     postureHunch: 1, // Prompt 4 (Hulk): 1 = hunched combat stance (2.25 m default) .. 0 = upright (2.50 m)
     hitboxMode: 'CANON_BOSS', // Prompt 4 (Hulk): CANON_BOSS | NORMALIZED_COMP
+    hoverGlide: false,
+    levitationIdle: false,
+    armStretch: 1, neckStretch: 1, spineStretch: 1, beard: false,
+    faceplateOpen: 0, flapsDeploy: 0, hoverModeIM: false, arcLight: true,
   };
 
   const presetRef = { current: 'cs2' };
@@ -420,6 +432,20 @@ export function startViewer() {
     if (rig.setHitboxMode) rig.setHitboxMode(V.hitboxMode);
     syncUI();
   }
+  // Prompt 5 Scarlet Witch
+  function setHoverGlide(v){ V.hoverGlide=!!v; if(rig.setHoverGlide) rig.setHoverGlide(V.hoverGlide); else if(rig.setLevitationIdle) {} if(rig.hoverGlide!==undefined) rig.hoverGlide=V.hoverGlide; syncUI(); }
+  // Prompt 6 Doctor Strange
+  function setLevitationIdle(v){ V.levitationIdle=!!v; if(rig.setLevitationIdle) rig.setLevitationIdle(V.levitationIdle); syncUI(); }
+  // Prompt 7 Reed Richards
+  function setArmStretch(v){ V.armStretch=clamp(v,1,3.5); if(rig.setElasticStretch) rig.setElasticStretch('armL',V.armStretch); if(rig.setElasticStretch) rig.setElasticStretch('armR',V.armStretch); syncUI(); }
+  function setNeckStretch(v){ V.neckStretch=clamp(v,1,2); if(rig.setElasticStretch) rig.setElasticStretch('neck',V.neckStretch); syncUI(); }
+  function setSpineStretch(v){ V.spineStretch=clamp(v,1,1.8); if(rig.setElasticStretch) rig.setElasticStretch('spine',V.spineStretch); syncUI(); }
+  function setBeard(v){ V.beard=!!v; if(rig.setBeard) rig.setBeard(V.beard); syncUI(); }
+  // Prompt 8 Iron Man
+  function setFaceplateOpen(v){ V.faceplateOpen=clamp01(v); if(rig.setFaceplateOpen) rig.setFaceplateOpen(V.faceplateOpen); syncUI(); }
+  function setFlapsDeploy(v){ V.flapsDeploy=clamp01(v); if(rig.setFlapsDeploy) rig.setFlapsDeploy(V.flapsDeploy); syncUI(); }
+  function setHoverModeIM(v){ V.hoverModeIM=!!v; if(rig.setHoverMode) rig.setHoverMode(V.hoverModeIM); syncUI(); }
+  function setArcLight(v){ V.arcLight=!!v; if(rig.setArcLight) rig.setArcLight(V.arcLight); syncUI(); }
 
   function doAbility(key) {
     if (anim.ragdolled && key !== 'idle') { anim.restoreFromRagdoll(); V.ragdollAuto = false; }
@@ -571,6 +597,16 @@ export function startViewer() {
     on('rng-snarl', 'input', (e) => setSnarl(parseFloat(e.target.value)));
     on('rng-posture', 'input', (e) => setPosture(parseFloat(e.target.value)));
     on('sel-hitbox', 'change', (e) => setHitboxMode(e.target.value));
+    on('chk-hoverglide', 'change', (e) => setHoverGlide(e.target.checked));
+    on('chk-levitation', 'change', (e) => setLevitationIdle(e.target.checked));
+    on('rng-armstretch', 'input', (e) => setArmStretch(parseFloat(e.target.value)));
+    on('rng-neckstretch', 'input', (e) => setNeckStretch(parseFloat(e.target.value)));
+    on('rng-spinestretch', 'input', (e) => setSpineStretch(parseFloat(e.target.value)));
+    on('chk-beard', 'change', (e) => setBeard(e.target.checked));
+    on('rng-faceplate', 'input', (e) => setFaceplateOpen(parseFloat(e.target.value)));
+    on('rng-flaps', 'input', (e) => setFlapsDeploy(parseFloat(e.target.value)));
+    on('chk-hovermode', 'change', (e) => setHoverModeIM(e.target.checked));
+    on('chk-arclight', 'change', (e) => setArcLight(e.target.checked));
 
     on('rng-vmfov', 'input', (e) => { cameraRig.setVmFov(parseFloat(e.target.value)); syncUI(); });
     on('rng-vmx', 'input', (e) => { cameraRig.setVmOffset('x', parseFloat(e.target.value)); syncUI(); });
@@ -619,6 +655,10 @@ export function startViewer() {
       'rng-vmfov', 'rng-vmx', 'rng-vmy', 'rng-vmz', 'sel-preset', 'chk-ramp', 'chk-aimray',
       'rng-squint', 'val-squint', 'sec-squint',
       'rng-snarl', 'val-snarl', 'sec-snarl', 'rng-posture', 'val-posture', 'sec-posture', 'sel-hitbox', 'sec-hitbox',
+      'sec-hoverglide', 'chk-hoverglide',
+      'sec-levitation', 'chk-levitation',
+      'sec-reed', 'rng-armstretch', 'val-armstretch', 'rng-neckstretch', 'val-neckstretch', 'rng-spinestretch', 'val-spinestretch', 'chk-beard',
+      'sec-ironman', 'rng-faceplate', 'val-faceplate', 'rng-flaps', 'val-flaps', 'chk-hovermode', 'chk-arclight',
       'sec-compare', 'chk-compare', 'compare-readout',
       'error-banner', 'panel', 'panel-toggle', 'left-controls', 'left-toggle', 'brand-title',
     ];
@@ -674,6 +714,21 @@ export function startViewer() {
     if (ui['sec-snarl']) ui['sec-snarl'].style.display = rig.setSnarlIntensity ? '' : 'none';
     if (ui['sec-posture']) ui['sec-posture'].style.display = rig.setPosture ? '' : 'none';
     if (ui['sec-hitbox']) ui['sec-hitbox'].style.display = rig.setHitboxMode ? '' : 'none';
+    if (ui['sec-hoverglide']) ui['sec-hoverglide'].style.display = rig.setHoverGlide ? '' : 'none';
+    if (ui['sec-levitation']) ui['sec-levitation'].style.display = rig.setLevitationIdle ? '' : 'none';
+    if (ui['sec-reed']) ui['sec-reed'].style.display = rig.setElasticStretch ? '' : 'none';
+    if (ui['sec-ironman']) ui['sec-ironman'].style.display = rig.setFaceplateOpen ? '' : 'none';
+    // sync values
+    setChk('chk-hoverglide', V.hoverGlide);
+    setChk('chk-levitation', V.levitationIdle);
+    setVal('rng-armstretch', V.armStretch.toFixed(2)); setText('val-armstretch', V.armStretch.toFixed(2));
+    setVal('rng-neckstretch', V.neckStretch.toFixed(2)); setText('val-neckstretch', V.neckStretch.toFixed(2));
+    setVal('rng-spinestretch', V.spineStretch.toFixed(2)); setText('val-spinestretch', V.spineStretch.toFixed(2));
+    setChk('chk-beard', V.beard);
+    setVal('rng-faceplate', V.faceplateOpen.toFixed(2)); setText('val-faceplate', `${(V.faceplateOpen*52).toFixed(0)}°`);
+    setVal('rng-flaps', V.flapsDeploy.toFixed(2)); setText('val-flaps', V.flapsDeploy.toFixed(2));
+    setChk('chk-hovermode', V.hoverModeIM);
+    setChk('chk-arclight', V.arcLight);
     setVal('rng-snarl', V.snarl.toFixed(2));
     setText('val-snarl', V.snarl.toFixed(2));
     setVal('rng-posture', V.postureHunch.toFixed(2));
