@@ -408,6 +408,47 @@ function makeGlowTexture() {
   return canvasTexture(c, { srgb: true });
 }
 
+function makeShutterTexture() {
+  // Corrugated roll-down steel shutter slats (muted, low contrast).
+  const W = 128, H = 128;
+  const c = makeCanvas(W, H);
+  const g = c.getContext('2d');
+  const slats = 8, sh = H / slats;
+  for (let i = 0; i < slats; i++) {
+    const y = i * sh;
+    const grad = g.createLinearGradient(0, y, 0, y + sh);
+    grad.addColorStop(0.00, '#8e949c');
+    grad.addColorStop(0.35, '#6b7179');
+    grad.addColorStop(0.78, '#4c5158');
+    grad.addColorStop(1.00, '#23272c');
+    g.fillStyle = grad;
+    g.fillRect(0, y, W, sh);
+  }
+  const rnd = rng32(3131);
+  for (let i = 0; i < 26; i++) {
+    g.fillStyle = `rgba(24,26,30,${0.05 + rnd() * 0.10})`;
+    g.fillRect(rnd() * W, 0, 2 + rnd() * 8, H);
+  }
+  return canvasTexture(c, { srgb: true, repeat: true });
+}
+
+function makeSkyTexture() {
+  // Night-sky gradient for the dome: deep navy zenith -> hazy blue-grey horizon (reference street haze).
+  const c = makeCanvas(16, 256);
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0.00, '#05080f');
+  grad.addColorStop(0.28, '#0b1220');
+  grad.addColorStop(0.40, '#1a283c');
+  grad.addColorStop(0.47, '#33465f');
+  grad.addColorStop(0.50, '#3d4f66');
+  grad.addColorStop(0.53, '#2a3648');
+  grad.addColorStop(0.62, '#161d28');
+  grad.addColorStop(1.00, '#0c1016');
+  g.fillStyle = grad; g.fillRect(0, 0, 16, 256);
+  return canvasTexture(c, { srgb: true });
+}
+
 // ---------------------------------------------------------------------------
 // Geometry helpers (core Three.js only)
 // ---------------------------------------------------------------------------
@@ -531,14 +572,16 @@ export function createMidtownArena(sharedCtx = {}) {
   const texIntersection = tex(makeIntersectionTexture());
   const texAsphalt = tex(makeAsphaltTileTexture());
   const texConcrete = tex(makeConcreteTexture());
-  const texBrickRed = tex(makeBrickTexture({ base: '#7c4136', hi: '#8f5040', lo: '#6a382f', mortar: '#43464b' }, 101));
-  const texBrickBrown = tex(makeBrickTexture({ base: '#6f594a', hi: '#806856', lo: '#5d4a3d', mortar: '#3f4246' }, 202));
+  const texBrickRed = tex(makeBrickTexture({ base: '#8a4636', hi: '#a05340', lo: '#743a2f', mortar: '#43464b' }, 101));
+  const texBrickBrown = tex(makeBrickTexture({ base: '#7a5f4c', hi: '#8c6e58', lo: '#664f3f', mortar: '#3f4246' }, 202));
   const texSlate = tex(makeSlateTexture());
   const texWood = tex(makeWoodSlatTexture());
   const texFence = tex(makeFenceTexture());
   const texGrate = tex(makeGrateTexture());
   const texNews = tex(makeNewspaperTexture());
   const texGlow = tex(makeGlowTexture());
+  const texShutter = tex(makeShutterTexture());
+  const texSky = tex(makeSkyTexture());
 
   // ---- environment-bucket materials (all surfaces) -----------------------------
   const envMat = (o) => mat(createEnvironmentMaterial(o));
@@ -547,8 +590,8 @@ export function createMidtownArena(sharedCtx = {}) {
   const mConcrete = envMat({ surface: 'matteCloth', albedoTex: texConcrete, tint: [0.96, 0.94, 0.90], saturation: 0.50, contrast: 0.84, uvScale: [0.62, 0.62] });
   const mConcreteProp = envMat({ surface: 'matteCloth', albedoTex: texConcrete, tint: [0.86, 0.86, 0.85], saturation: 0.46, contrast: 0.82, uvScale: [0.8, 0.8] });
   const mCurbPaint = envMat({ surface: 'panelSuit', tint: [0.74, 0.58, 0.20], saturation: 0.62, contrast: 0.86, uvScale: [1.4, 1.4] });
-  const mBrickRed = envMat({ surface: 'matteCloth', albedoTex: texBrickRed, tint: [0.92, 0.86, 0.84], saturation: 0.52, contrast: 0.84 });
-  const mBrickBrown = envMat({ surface: 'matteCloth', albedoTex: texBrickBrown, tint: [0.88, 0.86, 0.84], saturation: 0.48, contrast: 0.82 });
+  const mBrickRed = envMat({ surface: 'matteCloth', albedoTex: texBrickRed, tint: [1.16, 0.86, 0.74], saturation: 0.82, contrast: 0.86 });
+  const mBrickBrown = envMat({ surface: 'matteCloth', albedoTex: texBrickBrown, tint: [1.06, 0.88, 0.76], saturation: 0.70, contrast: 0.84 });
   const mSlate = envMat({ surface: 'matteCloth', albedoTex: texSlate, tint: [0.84, 0.88, 0.96], saturation: 0.46, contrast: 0.82 });
   const mTrim = envMat({ surface: 'panelSuit', tint: [0.40, 0.41, 0.44], saturation: 0.42, contrast: 0.82, uvScale: [1.2, 1.2] });
   const mWindowTrim = envMat({ surface: 'panelSuit', tint: [0.20, 0.22, 0.26], saturation: 0.36, contrast: 0.84, uvScale: [1.2, 1.2] });
@@ -562,14 +605,43 @@ export function createMidtownArena(sharedCtx = {}) {
   const mDumpster = envMat({ surface: 'darkSteel', tint: [0.20, 0.30, 0.26], saturation: 0.46, contrast: 0.86, uvScale: [1.5, 1.5] });
   const mCabinet = envMat({ surface: 'panelSuit', tint: [0.34, 0.38, 0.36], saturation: 0.42, contrast: 0.84, uvScale: [1.4, 1.4] });
   const mLampSteel = envMat({ surface: 'darkSteel', tint: [0.34, 0.36, 0.42], saturation: 0.36, contrast: 0.86, uvScale: [1.2, 1.2] });
+  const mStone = envMat({ surface: 'matteCloth', albedoTex: texConcrete, tint: [1.10, 1.02, 0.90], saturation: 0.46, contrast: 0.82, uvScale: [0.55, 0.55] });
+  const mShutter = envMat({ surface: 'brushedSteel', albedoTex: texShutter, tint: [0.96, 0.98, 1.02], saturation: 0.34, contrast: 0.82, uvScale: [0.5, 0.5] });
+  const mAwningRed = envMat({ surface: 'matteCloth', tint: [0.44, 0.16, 0.13], saturation: 0.72, contrast: 0.86, uvScale: [1.4, 1.4] });
+  const mAwningGreen = envMat({ surface: 'matteCloth', tint: [0.15, 0.30, 0.21], saturation: 0.68, contrast: 0.86, uvScale: [1.4, 1.4] });
+  const mSkyline = envMat({ surface: 'matteCloth', tint: [0.62, 0.72, 0.88], saturation: 0.24, contrast: 0.62, uvScale: [0.3, 0.3] });
 
   // unlit emissive / additive materials (small, purpose-built)
   const makeBasic = (color, opts = {}) => mat(new THREE.MeshBasicMaterial({ color, ...opts }));
   const mLampLens = makeBasic(0xffbe6b, { toneMapped: false });
   const mBeacon = makeBasic(0xff3026, { toneMapped: false });
   const mPool = mat(new THREE.MeshBasicMaterial({ map: texGlow, color: 0xffb066, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  const mSky = mat(new THREE.MeshBasicMaterial({ map: texSky, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false }));
+  // Additive billboard halo around each lamp head (instanced, camera-facing in the vertex shader).
+  const mLampHalo = mat(new THREE.ShaderMaterial({
+    uniforms: { uTex: { value: texGlow }, uColor: { value: new THREE.Vector3(1.0, 0.72, 0.40) }, uOpacity: { value: 0.62 }, uSize: { value: 3.2 } },
+    vertexShader: /* glsl */`
+      uniform float uSize;
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        vec4 center = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        vec4 mv = modelViewMatrix * center;
+        mv.xy += position.xy * uSize;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */`
+      precision highp float;
+      uniform sampler2D uTex; uniform vec3 uColor; uniform float uOpacity;
+      varying vec2 vUv;
+      void main() {
+        vec4 t = texture2D(uTex, vUv);
+        gl_FragColor = vec4(uColor * t.rgb, t.a * uOpacity);
+      }`,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true,
+  }));
   const mCone = mat(new THREE.ShaderMaterial({
-    uniforms: { uColor: { value: new THREE.Vector3(1.0, 0.70, 0.38) }, uOpacity: { value: 0.085 } },
+    uniforms: { uColor: { value: new THREE.Vector3(1.0, 0.70, 0.38) }, uOpacity: { value: 0.075 } },
     vertexShader: /* glsl */`
       varying vec2 vUv; varying vec3 vN; varying vec3 vW;
       void main() {
@@ -591,8 +663,8 @@ export function createMidtownArena(sharedCtx = {}) {
       varying vec2 vUv; varying vec3 vN; varying vec3 vW;
       void main() {
         vec3 V = normalize(cameraPosition - vW);
-        float edge = pow(abs(dot(normalize(vN), V)), 1.35);       // soft silhouette fade
-        float fade = smoothstep(0.0, 0.45, vUv.y) * (1.0 - 0.25 * smoothstep(0.82, 1.0, vUv.y));
+        float edge = pow(abs(dot(normalize(vN), V)), 2.0);        // soft silhouette fade (no hard cone edges)
+        float fade = smoothstep(0.0, 0.62, vUv.y) * (1.0 - 0.55 * smoothstep(0.72, 1.0, vUv.y));
         float a = uOpacity * edge * fade;
         gl_FragColor = vec4(uColor, a);
       }`,
@@ -636,11 +708,11 @@ export function createMidtownArena(sharedCtx = {}) {
     const gCenter = geo(new THREE.PlaneGeometry(30, 20, 1, 1));
     gCenter.rotateX(-Math.PI / 2);
     addMesh(gCenter, mAsphaltCenter, { name: 'arena_intersection' });
-    const gApron = geo(new THREE.PlaneGeometry(150, 130, 1, 1));
+    const gApron = geo(new THREE.PlaneGeometry(180, 180, 1, 1));
     gApron.rotateX(-Math.PI / 2);
     gApron.translate(0, -0.012, 0);
     const uv = gApron.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 26, uv.getY(i) * 24);
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 31, uv.getY(i) * 33);
     addMesh(gApron, mAsphaltApron, { name: 'arena_apron', passThrough: true });
   }
 
@@ -714,31 +786,159 @@ export function createMidtownArena(sharedCtx = {}) {
   // ===========================================================================
   // { x0, x1, z0, z1, h, mat: key, face: [nx, nz], setback, tower }
   const BUILDINGS = [
-    // North block (z <= -10.2)
-    { x0: -21, x1: -7.2, z0: -25, z1: -10.2, h: 17.5, mk: 'brickRed', face: [0, 1], setback: true, fireEscape: true },
-    { x0: -7.0, x1: 3.2, z0: -25, z1: -10.2, h: 25.0, mk: 'slate', face: [0, 1], setback: true, tower: true },
-    { x0: 3.4, x1: 12.0, z0: -25, z1: -10.2, h: 14.5, mk: 'brickBrown', face: [0, 1], setback: true },
-    { x0: 12.2, x1: 21, z0: -25, z1: -10.2, h: 20.5, mk: 'brickRed', face: [0, 1], fireEscape: true },
-    // South block (z >= 10.2)
-    { x0: -21, x1: -9.4, z0: 10.2, z1: 25, h: 21.0, mk: 'brickBrown', face: [0, -1], setback: true, tower: true },
-    { x0: -9.2, x1: 2.0, z0: 10.2, z1: 25, h: 13.8, mk: 'brickRed', face: [0, -1], setback: true, fireEscape: true },
-    { x0: 2.2, x1: 21, z0: 10.2, z1: 25, h: 18.6, mk: 'slate', face: [0, -1], setback: true },
-    // East block (x >= 15.2)
-    { x0: 15.2, x1: 28, z0: -12.5, z1: -0.3, h: 26.5, mk: 'brickRed', face: [-1, 0], setback: true },
-    { x0: 15.2, x1: 28, z0: -0.1, z1: 12.5, h: 16.8, mk: 'brickBrown', face: [-1, 0], setback: true, tower: true },
-    // West block (x <= -15.2)
-    { x0: -28, x1: -15.2, z0: -12.5, z1: -0.4, h: 15.6, mk: 'slate', face: [1, 0], setback: true, fireEscape: true },
-    { x0: -28, x1: -15.2, z0: -0.2, z1: 12.5, h: 23.4, mk: 'brickRed', face: [1, 0], setback: true, fireEscape: true },
+    // North block (z <= -10.2) — street corridor slot open at x in [-4.9, 4.9]
+    { x0: -21, x1: -4.9, z0: -25, z1: -10.2, h: 17.5, mk: 'brickRed', face: [0, 1], setback: true, fireEscape: true },
+    { x0: 4.9, x1: 12.0, z0: -25, z1: -10.2, h: 14.5, mk: 'brickBrown', face: [0, 1], setback: true },
+    { x0: 12.2, x1: 21, z0: -25, z1: -10.2, h: 20.5, mk: 'brickRed', face: [0, 1], setback: true, fireEscape: true, tower: true },
+    // South block (z >= 10.2) — street corridor slot open at x in [-4.9, 4.9]
+    { x0: -21, x1: -4.9, z0: 10.2, z1: 25, h: 21.0, mk: 'brickBrown', face: [0, -1], setback: true, tower: true },
+    { x0: 4.9, x1: 12.4, z0: 10.2, z1: 25, h: 13.8, mk: 'brickRed', face: [0, -1], setback: true, fireEscape: true },
+    { x0: 12.6, x1: 21, z0: 10.2, z1: 25, h: 18.6, mk: 'slate', face: [0, -1], setback: true },
+    // East block (x >= 15.2) — street corridor slot open at z in [-4.4, 4.4]
+    { x0: 15.2, x1: 28, z0: -12.5, z1: -4.4, h: 26.5, mk: 'brickRed', face: [-1, 0], setback: true, tower: true },
+    { x0: 15.2, x1: 28, z0: 4.4, z1: 12.5, h: 16.8, mk: 'brickBrown', face: [-1, 0], setback: true, fireEscape: true },
+    // West block (x <= -15.2) — street corridor slot open at z in [-4.4, 4.4]
+    { x0: -28, x1: -15.2, z0: -12.5, z1: -4.4, h: 15.6, mk: 'slate', face: [1, 0], setback: true, fireEscape: true },
+    { x0: -28, x1: -15.2, z0: 4.4, z1: 12.5, h: 23.4, mk: 'brickRed', face: [1, 0], setback: true, fireEscape: true, tower: true },
+  ];
+  // Distant street-canyon buildings beyond each perimeter block: they carry the street vista down each
+  // arm (merged into the same brick/slate batches, no outlines, sparse instanced windows, full colliders).
+  const CORRIDOR_BUILDINGS = [
+    // North arm (-Z)
+    { x0: -15, x1: -4.92, z0: -38.0, z1: -25.3, h: 21.0, mk: 'brickRed', face: [1, 0] },
+    { x0: -15, x1: -4.92, z0: -50.0, z1: -38.4, h: 29.0, mk: 'slate', face: [1, 0] },
+    { x0: -15, x1: -4.92, z0: -62.0, z1: -50.4, h: 18.5, mk: 'brickBrown', face: [1, 0] },
+    { x0: 4.92, x1: 15, z0: -35.0, z1: -25.3, h: 17.0, mk: 'brickBrown', face: [-1, 0] },
+    { x0: 4.92, x1: 15, z0: -48.0, z1: -35.4, h: 25.5, mk: 'brickRed', face: [-1, 0] },
+    { x0: 4.92, x1: 15, z0: -62.0, z1: -48.4, h: 31.0, mk: 'slate', face: [-1, 0] },
+    // South arm (+Z)
+    { x0: -15, x1: -4.92, z0: 25.3, z1: 36.0, h: 18.0, mk: 'brickBrown', face: [1, 0] },
+    { x0: -15, x1: -4.92, z0: 36.4, z1: 49.0, h: 26.0, mk: 'brickRed', face: [1, 0] },
+    { x0: -15, x1: -4.92, z0: 49.4, z1: 62.0, h: 30.5, mk: 'slate', face: [1, 0] },
+    { x0: 4.92, x1: 15, z0: 25.3, z1: 37.0, h: 22.5, mk: 'slate', face: [-1, 0] },
+    { x0: 4.92, x1: 15, z0: 37.4, z1: 50.0, h: 16.5, mk: 'brickRed', face: [-1, 0] },
+    { x0: 4.92, x1: 15, z0: 50.4, z1: 62.0, h: 24.0, mk: 'brickBrown', face: [-1, 0] },
+    // East arm (+X)
+    { x0: 28.3, x1: 39.0, z0: -15, z1: -4.42, h: 22.0, mk: 'brickBrown', face: [0, 1] },
+    { x0: 39.4, x1: 50.0, z0: -15, z1: -4.42, h: 30.0, mk: 'slate', face: [0, 1] },
+    { x0: 50.4, x1: 62.0, z0: -15, z1: -4.42, h: 18.0, mk: 'brickRed', face: [0, 1] },
+    { x0: 28.3, x1: 37.0, z0: 4.42, z1: 15, h: 17.5, mk: 'brickRed', face: [0, -1] },
+    { x0: 37.4, x1: 48.0, z0: 4.42, z1: 15, h: 26.0, mk: 'brickBrown', face: [0, -1] },
+    { x0: 48.4, x1: 62.0, z0: 4.42, z1: 15, h: 24.0, mk: 'slate', face: [0, -1] },
+    // West arm (-X)
+    { x0: -39.0, x1: -28.3, z0: -15, z1: -4.42, h: 19.0, mk: 'slate', face: [0, 1] },
+    { x0: -50.0, x1: -39.4, z0: -15, z1: -4.42, h: 27.0, mk: 'brickRed', face: [0, 1] },
+    { x0: -62.0, x1: -50.4, z0: -15, z1: -4.42, h: 16.5, mk: 'brickBrown', face: [0, 1] },
+    { x0: -37.0, x1: -28.3, z0: 4.42, z1: 15, h: 24.0, mk: 'brickBrown', face: [0, -1] },
+    { x0: -48.0, x1: -37.4, z0: 4.42, z1: 15, h: 17.5, mk: 'brickRed', face: [0, -1] },
+    { x0: -62.0, x1: -48.4, z0: 4.42, z1: 15, h: 29.0, mk: 'slate', face: [0, -1] },
+  ];
+  // Far skyline towers in cool haze (single merged batch, no outlines, outside the playable bounds).
+  const SKYLINE = [
+    { x: 1.5, z: -68, w: 13, d: 12, h: 62 }, { x: -9, z: -70, w: 12, d: 12, h: 48 },
+    { x: 13, z: -69, w: 12, d: 12, h: 54 }, { x: -26, z: -64, w: 16, d: 12, h: 40 },
+    { x: 28, z: -64, w: 15, d: 12, h: 44 },
+    { x: -2, z: 68, w: 14, d: 12, h: 58 }, { x: 11, z: 70, w: 12, d: 12, h: 46 },
+    { x: -14, z: 69, w: 12, d: 12, h: 52 }, { x: -30, z: 64, w: 15, d: 12, h: 40 },
+    { x: 27, z: 64, w: 16, d: 12, h: 46 },
+    { x: 68, z: 1.2, w: 12, d: 14, h: 64 }, { x: 70, z: -9, w: 12, d: 12, h: 48 },
+    { x: 69, z: 12, w: 12, d: 12, h: 54 }, { x: 64, z: -27, w: 12, d: 16, h: 42 },
+    { x: 64, z: 28, w: 12, d: 15, h: 44 },
+    { x: -68, z: -1.5, w: 12, d: 14, h: 60 }, { x: -70, z: 10, w: 12, d: 12, h: 52 },
+    { x: -69, z: -13, w: 12, d: 12, h: 44 }, { x: -64, z: 27, w: 12, d: 15, h: 40 },
+    { x: -64, z: -28, w: 12, d: 15, h: 44 },
   ];
   const batches = {
     brickRed: new GeoBatch(mBrickRed), brickBrown: new GeoBatch(mBrickBrown),
     slate: new GeoBatch(mSlate), trim: new GeoBatch(mTrim), steel: new GeoBatch(mSteel), wood: new GeoBatch(mWood),
+    stone: new GeoBatch(mStone), shutter: new GeoBatch(mShutter),
+    awningRed: new GeoBatch(mAwningRed), awningGreen: new GeoBatch(mAwningGreen),
   };
-  const matFor = (k) => (k === 'brickRed' ? mBrickRed : k === 'brickBrown' ? mBrickBrown : k === 'slate' ? mSlate : k === 'concrete' ? mConcrete : mSlate);
 
   const windowFrames = [], windowPanes = [], windowLit = [], beaconM = [];
   const rnd = rng32(777);
   const IDENT = new THREE.Matrix4();
+  const WINDOW_UNIT = new THREE.Vector3(1, 1, 1);
+
+  // Instanced window grid on one facade (shared by arena-perimeter and corridor buildings).
+  const pushFacadeWindows = (nx, nz, faceX, faceZ, along, alongC, h, opts = {}) => {
+    const margin = opts.margin ?? 2.4, colStep = opts.colStep ?? 2.7, rowStep = opts.rowStep ?? 3.3;
+    const y0 = opts.y0 ?? 6.1, topPad = opts.topPad ?? 2.6, litProb = opts.litProb ?? 0.06;
+    const cols = Math.max(1, Math.floor((along - margin) / colStep));
+    const rows = Math.max(1, Math.floor((h - (y0 + 0.9)) / rowStep));
+    const stepA = (along - margin) / cols;
+    const baseQ = nx !== 0
+      ? new THREE.Quaternion().setFromEuler(new THREE.Euler(0, nx > 0 ? Math.PI / 2 : -Math.PI / 2, 0))
+      : new THREE.Quaternion().setFromEuler(new THREE.Euler(0, nz > 0 ? 0 : Math.PI, 0));
+    for (let r = 0; r < rows; r++) {
+      const y = y0 + r * rowStep;
+      if (y > h - topPad) break;
+      for (let c = 0; c < cols; c++) {
+        const a = alongC - along / 2 + margin / 2 + stepA * (c + 0.5);
+        const px = nx !== 0 ? faceX + nx * 0.06 : a;
+        const pz = nz !== 0 ? faceZ + nz * 0.06 : a;
+        windowFrames.push(new THREE.Matrix4().compose(new THREE.Vector3(px, y, pz), baseQ, WINDOW_UNIT));
+        const mp = new THREE.Matrix4().compose(new THREE.Vector3(px + nx * 0.055, y, pz + nz * 0.055), baseQ, WINDOW_UNIT);
+        if (rnd() < litProb) windowLit.push(mp); else windowPanes.push(mp);
+      }
+    }
+    return rows;
+  };
+
+  // Masonry ground-floor base + storefront bays (display windows, roll-down shutters, doors, awnings) on the
+  // arena-facing facade. Geometry is merged into the stone / shutter / awning / trim batches (no extra per-bay calls).
+  const AWNING_TILT = 0.52;
+  const addStorefront = (nx, nz, faceX, faceZ, along, cx, cz) => {
+    const bandH = 3.55;
+    const qF = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(nx, nz), 0));
+    const qAwn = qF.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(AWNING_TILT, 0, 0)));
+    const fx = nx !== 0 ? faceX : cx, fz = nz !== 0 ? faceZ : cz;
+    const mAt = (a, y, out, q = qF, s = WINDOW_UNIT) => new THREE.Matrix4().compose(
+      new THREE.Vector3(fx + nx * out + nz * a, y, fz + nz * out - nx * a), q, s);
+    batches.stone.add(boxG(along + 0.04, bandH, 0.2, 1.6), mAt(0, bandH / 2, 0.10));
+    for (const s of [-1, 1]) batches.stone.add(boxG(0.62, bandH, 0.34, 1.6), mAt(s * (along / 2 - 0.31), bandH / 2, 0.17));
+    const cols = Math.max(1, Math.floor(along / 3.9));
+    const usable = Math.max(1.4, along - 1.5);
+    const step = usable / cols;
+    const bw = Math.min(3.15, step - 0.45);
+    for (let c = 0; c < cols; c++) {
+      const a = -usable / 2 + step * (c + 0.5);
+      const kind = rnd();
+      let awning = false;
+      if (kind < 0.46) {
+        // display window: stone lintel + sill + jambs, muted glass pane (some dimly lit), awning
+        batches.trim.add(boxG(bw + 0.34, 0.2, 0.22, 1.6), mAt(a, 2.88, 0.14));
+        batches.trim.add(boxG(bw + 0.34, 0.16, 0.24, 1.6), mAt(a, 0.64, 0.14));
+        for (const s of [-1, 1]) batches.trim.add(boxG(0.16, 2.24, 0.2, 1.6), mAt(a + s * (bw / 2 + 0.08), 1.76, 0.13));
+        const paneM = mAt(a, 1.76, 0.205, qF, new THREE.Vector3(bw / 1.18, 1.92 / 1.82, 1));
+        if (rnd() < 0.22) windowLit.push(paneM); else windowPanes.push(paneM);
+        awning = rnd() < 0.66;
+      } else if (kind < 0.78) {
+        // corrugated roll-down shutter
+        batches.shutter.add(boxG(bw, 2.46, 0.07, 1.0), mAt(a, 1.35, 0.13));
+        batches.trim.add(boxG(bw + 0.3, 0.2, 0.2, 1.6), mAt(a, 2.66, 0.13));
+        for (const s of [-1, 1]) batches.trim.add(boxG(0.14, 2.5, 0.18, 1.6), mAt(a + s * (bw / 2 + 0.06), 1.3, 0.12));
+        awning = rnd() < 0.3;
+      } else {
+        // service door + transom + handle
+        batches.trim.add(boxG(1.16, 2.3, 0.08, 1.6), mAt(a, 1.16, 0.13));
+        batches.trim.add(boxG(1.4, 0.15, 0.2, 1.6), mAt(a, 2.42, 0.14));
+        batches.trim.add(boxG(0.92, 0.5, 0.07, 1.6), mAt(a, 2.86, 0.13));
+        batches.trim.add(boxG(0.07, 0.07, 0.06, 1.6), mAt(a + 0.36, 1.12, 0.18));
+      }
+      if (awning) {
+        const awnBatch = rnd() < 0.5 ? batches.awningRed : batches.awningGreen;
+        const aw = bw + 0.34, ad = 1.05;
+        const gAwn = boxG(aw, 0.07, ad, 1.2);
+        gAwn.translate(0, 0, ad / 2);
+        awnBatch.add(gAwn, mAt(a, 3.0, 0.14, qAwn));
+        gAwn.dispose();
+        const lipOut = 0.14 + Math.cos(AWNING_TILT) * ad;
+        const lipY = 3.0 - Math.sin(AWNING_TILT) * ad - 0.11;
+        awnBatch.add(boxG(aw, 0.22, 0.05, 1.2), mAt(a, lipY, lipOut));
+      }
+    }
+  };
 
   for (const b of BUILDINGS) {
     const w = b.x1 - b.x0, d = b.z1 - b.z0, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
@@ -765,31 +965,14 @@ export function createMidtownArena(sharedCtx = {}) {
     // solid collider for the camera spring arm / occlusion (full footprint up to the roof)
     solidColliders.push(boxCollider(cx, roofY / 2, cz, w, roofY, d, `bld_${b.mk}_${Math.round(cx)}_${Math.round(cz)}`, false));
 
-    // ---- instanced window grid on the arena-facing facade ----
+    // ---- instanced window grid + masonry storefront bays on the arena-facing facade ----
     const [nx, nz] = b.face;
     const faceX = nx !== 0 ? (nx > 0 ? b.x1 : b.x0) : 0;
     const faceZ = nz !== 0 ? (nz > 0 ? b.z1 : b.z0) : 0;
     const along = nx !== 0 ? d : w;
     const alongC = nx !== 0 ? cz : cx;
-    const cols = Math.max(1, Math.floor((along - 2.4) / 2.7));
-    const rows = Math.max(1, Math.floor((b.h - 7.0) / 3.3));
-    const stepA = (along - 2.4) / cols;
-    const baseQ = nx !== 0
-      ? new THREE.Quaternion().setFromEuler(new THREE.Euler(0, nx > 0 ? Math.PI / 2 : -Math.PI / 2, 0))
-      : new THREE.Quaternion().setFromEuler(new THREE.Euler(0, nz > 0 ? 0 : Math.PI, 0));
-    for (let r = 0; r < rows; r++) {
-      const y = 6.1 + r * 3.3;
-      if (y > b.h - 2.6) break;
-      for (let c = 0; c < cols; c++) {
-        const a = alongC - along / 2 + 1.2 + stepA * (c + 0.5);
-        const px = nx !== 0 ? faceX + nx * 0.06 : a;
-        const pz = nz !== 0 ? faceZ + nz * 0.06 : a;
-        const mf = new THREE.Matrix4().compose(new THREE.Vector3(px, y, pz), baseQ, new THREE.Vector3(1, 1, 1));
-        windowFrames.push(mf);
-        const mp = new THREE.Matrix4().compose(new THREE.Vector3(px + nx * 0.055, y, pz + nz * 0.055), baseQ, new THREE.Vector3(1, 1, 1));
-        if (rnd() < 0.085) windowLit.push(mp); else windowPanes.push(mp);
-      }
-    }
+    const rows = pushFacadeWindows(nx, nz, faceX, faceZ, along, alongC, b.h, { litProb: 0.06 });
+    addStorefront(nx, nz, faceX, faceZ, along, cx, cz);
 
     // ---- rooftop clutter, water towers, fire escapes ----
     const roofTop = roofY;
@@ -861,11 +1044,54 @@ export function createMidtownArena(sharedCtx = {}) {
     }
   }
 
+  // Distant street-canyon buildings: merged into the brick / slate batches, parapet + crown, no outlines.
+  for (const b of CORRIDOR_BUILDINGS) {
+    const w = b.x1 - b.x0, d = b.z1 - b.z0, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
+    const batch = batches[b.mk] || batches.slate;
+    const tile = b.mk === 'slate' ? 3.2 : 2.6;
+    batch.add(boxG(w, b.h, d, tile), new THREE.Matrix4().makeTranslation(cx, b.h / 2, cz));
+    batches.trim.add(boxG(w + 0.4, 0.5, d + 0.4, 2.2), new THREE.Matrix4().makeTranslation(cx, b.h + 0.25, cz));
+    const ch = 1.8 + rnd() * 2.6;
+    batch.add(boxG(w * 0.62, ch, d * 0.62, tile), new THREE.Matrix4().makeTranslation(cx, b.h + ch / 2, cz));
+    solidColliders.push(boxCollider(cx, b.h / 2, cz, w, b.h, d, `far_${b.mk}_${Math.round(cx)}_${Math.round(cz)}`, false));
+    const [nx, nz] = b.face;
+    const faceX = nx !== 0 ? (nx > 0 ? b.x1 : b.x0) : 0;
+    const faceZ = nz !== 0 ? (nz > 0 ? b.z1 : b.z0) : 0;
+    const along = nx !== 0 ? d : w;
+    const alongC = nx !== 0 ? cz : cx;
+    pushFacadeWindows(nx, nz, faceX, faceZ, along, alongC, b.h, { colStep: 3.2, rowStep: 3.5, y0: 5.8, topPad: 2.4, litProb: 0.08 });
+  }
+
   // flush merged batches
   for (const [key, batch] of Object.entries(batches)) {
     if (batch.isEmpty) continue;
     const mesh = addMesh(batch.build(), batch.material, { name: `arena_buildings_${key}` });
     mesh.userData.arenaBatch = key;
+  }
+
+  // 3c. Far skyline silhouettes in cool haze (one merged batch; no outlines, no colliders).
+  {
+    const B = new GeoBatch(mSkyline);
+    for (const t of SKYLINE) {
+      B.add(boxG(t.w, t.h, t.d), new THREE.Matrix4().makeTranslation(t.x, t.h / 2, t.z));
+      B.add(boxG(t.w * 0.6, t.h * 0.12, t.d * 0.6), new THREE.Matrix4().makeTranslation(t.x, t.h + t.h * 0.06, t.z));
+      if (t.h > 50) B.add(new THREE.CylinderGeometry(0.18, 0.32, t.h * 0.14, 6), new THREE.Matrix4().makeTranslation(t.x, t.h * 1.16, t.z));
+    }
+    addMesh(B.build(), mSkyline, { name: 'arena_skyline' });
+  }
+
+  // 3d. Sky dome: camera-following gradient sphere so the high free cam never sees a black void.
+  {
+    const gSky = geo(new THREE.SphereGeometry(84, 28, 14));
+    const sky = new THREE.Mesh(gSky, mSky);
+    sky.name = 'arena_sky_dome';
+    sky.frustumCulled = false;
+    sky.matrixAutoUpdate = false;
+    sky.renderOrder = -1000;
+    sky.onBeforeRender = function (renderer, scene, camera) {
+      this.matrixWorld.makeTranslation(camera.position.x, 0, camera.position.z);
+    };
+    group.add(sky);
   }
 
   // instanced window grids: frame plate (trim), dark pane, warm lit pane
@@ -874,7 +1100,7 @@ export function createMidtownArena(sharedCtx = {}) {
     const gPane = geo(new THREE.BoxGeometry(1.18, 1.82, 0.07));
     makeInstanced(gFrame, mWindowTrim, windowFrames, { name: 'arena_window_frames' });
     makeInstanced(gPane, mDarkGlass, windowPanes, { name: 'arena_windows_dark' });
-    makeInstanced(gPane.clone(), makeBasic(0xd8a45e, { toneMapped: false }), windowLit, { name: 'arena_windows_lit' });
+    makeInstanced(gPane.clone(), makeBasic(0x9a7444, { toneMapped: false }), windowLit, { name: 'arena_windows_lit' });
   }
 
   // combined ink crease outlines (ONE LineSegments draw call; only major architecture)
@@ -941,15 +1167,21 @@ export function createMidtownArena(sharedCtx = {}) {
   // ---- concrete jersey barriers ----
   {
     const gJ = geo(jerseyBarrierGeometry(3.0));
+    // Street-exit closure rows across the four road mouths at the playable boundary (±15 / ±10).
+    const exitSpecs = [];
+    for (const sz of [-1, 1]) for (const x of [-3.05, 0, 3.05]) exitSpecs.push([x, sz * 9.82, Math.PI / 2]);
+    for (const sx of [-1, 1]) for (const z of [-2.7, 0, 2.7]) exitSpecs.push([sx * 14.86, z, 0]);
     const barSpecs = [
       [-8.4, 5.6, 0.10], [8.5, -5.4, -0.08], [-1.5, -6.7, 1.50], [1.9, 6.8, 1.62],
       [-11.6, 1.2, 1.48], [11.7, -1.0, 1.52],
+      ...exitSpecs,
     ];
     const ms = barSpecs.map(([x, z, r]) => new THREE.Matrix4().makeRotationY(r).setPosition(x, 0, z));
     const im = makeInstanced(gJ, mConcreteProp, ms, { name: 'arena_barriers' });
     for (const [x, z, r] of barSpecs) {
-      const along = Math.abs(Math.sin(r)) > 0.5;
-      addCollider(x, z, along ? 1.0 : 3.2, 0.9, along ? 3.2 : 1.0, 0, 'barrier');
+      // Barrier length runs along local Z; rotY maps it to (sin r, 0, cos r).
+      const alongX = Math.abs(Math.sin(r)) > 0.5;
+      addCollider(x, z, alongX ? 3.2 : 1.0, 0.9, alongX ? 1.0 : 3.2, 0, 'barrier');
     }
     collectInstancedEdges(outlinePts, im, 35);
   }
@@ -1072,6 +1304,11 @@ export function createMidtownArena(sharedCtx = {}) {
     makeInstanced(postG2, mLampSteel, postM, { name: 'arena_lamp_posts' });
     const lensG = geo(new THREE.BoxGeometry(0.46, 0.075, 0.22));
     makeInstanced(lensG, mLampLens, lensM, { name: 'arena_lamp_lenses' });
+    // soft warm halo billboard at each lamp head (reference street-glow bloom)
+    const haloG = geo(new THREE.PlaneGeometry(1, 1));
+    haloG.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1.8);
+    const halos = makeInstanced(haloG, mLampHalo, lensM.map((m) => new THREE.Matrix4().makeTranslation(m.elements[12], m.elements[13] + 0.05, m.elements[14])), { name: 'arena_lamp_halos', passThrough: true });
+    halos.frustumCulled = false;
     const poolG = geo(new THREE.PlaneGeometry(7.0, 7.0));
     makeInstanced(poolG, mPool, poolM, { name: 'arena_lamp_pools', passThrough: true });
     // ConeGeometry apex points +Y: apex meets the lens (top), open base meets the ground.
@@ -1100,10 +1337,10 @@ export function createMidtownArena(sharedCtx = {}) {
 
   // Lighting-preset tuning for the fake street lighting (IBL uniforms are updated globally by materials.js)
   const PRESET_TUNE = {
-    studio: { moon: 0.40, hemi: 0.42, pool: 0.42, cone: 0.060, lens: 0.92, beacon: 0.85 },
-    noon: { moon: 0.28, hemi: 0.58, pool: 0.14, cone: 0.018, lens: 0.55, beacon: 0.55 },
-    dusk: { moon: 0.48, hemi: 0.30, pool: 0.55, cone: 0.080, lens: 1.00, beacon: 0.95 },
-    night: { moon: 0.55, hemi: 0.30, pool: 0.62, cone: 0.092, lens: 1.00, beacon: 1.00 },
+    studio: { moon: 0.40, hemi: 0.42, pool: 0.42, cone: 0.055, halo: 0.42, lens: 0.92, beacon: 0.85, sky: [0.92, 0.94, 1.0] },
+    noon: { moon: 0.28, hemi: 0.58, pool: 0.14, cone: 0.018, halo: 0.12, lens: 0.55, beacon: 0.55, sky: [1.25, 1.30, 1.38] },
+    dusk: { moon: 0.48, hemi: 0.30, pool: 0.55, cone: 0.070, halo: 0.60, lens: 1.00, beacon: 0.95, sky: [1.06, 0.76, 0.66] },
+    night: { moon: 0.55, hemi: 0.30, pool: 0.62, cone: 0.075, halo: 0.72, lens: 1.00, beacon: 1.00, sky: [1.0, 1.0, 1.0] },
   };
   let currentPreset = 'night';
   function setLightingPreset(name) {
@@ -1113,6 +1350,8 @@ export function createMidtownArena(sharedCtx = {}) {
     hemi.intensity = t.hemi;
     mPool.opacity = t.pool;
     mCone.uniforms.uOpacity.value = t.cone;
+    mLampHalo.uniforms.uOpacity.value = t.halo;
+    mSky.color.setRGB(t.sky[0], t.sky[1], t.sky[2]);
     mLampLens.color.setRGB(1.0 * t.lens, 0.75 * t.lens, 0.42 * t.lens);
     mBeacon.userData.gain = t.beacon;
   }
