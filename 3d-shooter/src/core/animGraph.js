@@ -74,6 +74,53 @@ export const UNARMED_POSES = Object.freeze({
   }),
 });
 
+// Massive bruiser (Hulk) unarmed poses: roaring chest-out power stance + heavy double-fist melee combo.
+// Same convention: X negative = limb raised forward, +Z on the left arm = abduct outward (mirrored on the right).
+export const HULK_POSES = Object.freeze({
+  // wide roaring chest-out power pose: arms flared wide, elbows bent, fists clenched, shoulders pulled back
+  roar: Object.freeze({
+    Shoulder_L: [0, 4, 10], Shoulder_R: [0, -4, -10],
+    UpperArm_L: [10, 12, 44], UpperArm_R: [10, -12, -44],
+    Forearm_L: [-74, 0, -16], Forearm_R: [-74, 0, 16],
+    Hand_L: [-18, 0, 0], Hand_R: [-18, 0, 0],
+  }),
+  // right-arm hammer smash: overhead wind-up
+  smashWind: Object.freeze({
+    Shoulder_L: [0, 4, 4], Shoulder_R: [0, -8, -10],
+    UpperArm_L: [-34, 10, 14], UpperArm_R: [-152, -8, -16],
+    Forearm_L: [-78, 0, -8], Forearm_R: [-66, 0, 0],
+    Hand_L: [-10, 0, 0], Hand_R: [-20, 0, 0],
+  }),
+  // right-arm hammer smash: drive down
+  smash: Object.freeze({
+    Shoulder_L: [0, 6, 4], Shoulder_R: [0, -4, -10],
+    UpperArm_L: [-38, 12, 12], UpperArm_R: [-44, -6, -2],
+    Forearm_L: [-74, 0, -8], Forearm_R: [-22, 0, 0],
+    Hand_L: [-10, 0, 0], Hand_R: [-24, 0, 0],
+  }),
+  // double-fist overhead ground slam: both fists raised high
+  slamWind: Object.freeze({
+    Shoulder_L: [0, 6, 10], Shoulder_R: [0, -6, -10],
+    UpperArm_L: [-154, 8, 12], UpperArm_R: [-154, -8, -12],
+    Forearm_L: [-54, 0, -8], Forearm_R: [-54, 0, 8],
+    Hand_L: [-22, 0, 0], Hand_R: [-22, 0, 0],
+  }),
+  // double-fist overhead ground slam: both fists hammered down in front
+  slam: Object.freeze({
+    Shoulder_L: [0, 8, -4], Shoulder_R: [0, -8, 4],
+    UpperArm_L: [-42, 8, -4], UpperArm_R: [-42, -8, 4],
+    Forearm_L: [-18, 0, -4], Forearm_R: [-18, 0, 4],
+    Hand_L: [-16, 0, 0], Hand_R: [-16, 0, 0],
+  }),
+  // huge rising uppercut: right fist drives up, left fist guards the ribs
+  upper: Object.freeze({
+    Shoulder_L: [0, 6, 4], Shoulder_R: [0, 4, -10],
+    UpperArm_L: [-40, 12, 10], UpperArm_R: [-150, -12, -10],
+    Forearm_L: [-88, 0, -8], Forearm_R: [-14, 0, 0],
+    Hand_L: [-10, 0, 0], Hand_R: [-24, 0, 0],
+  }),
+});
+
 function mulberry32(seed) {
   let a = seed >>> 0;
   return function () {
@@ -115,6 +162,18 @@ export function createAnimGraph(rig, opts = {}) {
     dipCrouch: 0,           // counter-strafe crouch dip (pelvis drop handled by foot IK)
     webSwing: 0,            // expressive open-palm web-flick / arm swing on cast
     webShooter: false,      // wrist-flick web-cast recoil + eyeSquint impulse (0.0 -> 0.75 -> 0.25)
+    // Prompt 4 — massive bruiser (Hulk) hooks. All default off, so earlier heroes are unchanged.
+    hunch: 0,               // hunched combat stance flag (scaled by rig.postureHunch: 0 upright .. 1 hunched)
+    hunchDrop: 0.16,        // pelvis drop at full hunch (metres)
+    hunchBend: 34,          // forward spine fold at full hunch (degrees)
+    hunchAbduct: 7,         // wide knee stance at full hunch (degrees)
+    heavyStride: 0,         // ground-shaking weight-roll stride (lateral hip roll + torso / shoulder sway)
+    massiveBreathe: 0,      // huge slow breathing shoulder heave
+    landSquash: 0,          // deep landing squash on touchdown
+    roarPower: 0,           // wide roaring chest-out power pose instead of the palm thrust
+    hulkSlam: 0,            // heavy hammer smash / double-fist ground slam / uppercut melee combo
+    roarSnarl: 0,           // snarlIntensity flare on cast / melee (calls rig.applySnarl)
+    clothColliderScale: 1,  // scales leg / torso cloth deflector radii for bigger bodies
   }, rig.animStyle || {});
   const restPos = new Map();
   const restQuat = new Map();
@@ -168,6 +227,8 @@ export function createAnimGraph(rig, opts = {}) {
     eyeImpulse: 0,
     eyeImpulsePhase: 0,
     eyeImpulseT: 0,
+    snarlFlare: 0,
+    hulkDropSmooth: 0,
     groundY: 0,
   };
 
@@ -179,6 +240,8 @@ export function createAnimGraph(rig, opts = {}) {
   ];
 
   function updateClothColliders() {
+    const cs = style.clothColliderScale || 1;
+    clothColliders[0].r = 0.11 * cs; clothColliders[1].r = 0.11 * cs; clothColliders[2].r = 0.19 * cs;
     rig.root.updateWorldMatrix(true, false);
     const l1 = bones.UpperLeg_L.getWorldPosition(_v1), l2 = bones.LowerLeg_L.getWorldPosition(_v2);
     clothColliders[0].a[0] = l1.x; clothColliders[0].a[1] = l1.y; clothColliders[0].a[2] = l1.z;
@@ -458,6 +521,22 @@ export function createAnimGraph(rig, opts = {}) {
     S.landT = Math.max(0, S.landT - dt * 5.2);
     const landComp = S.landT * S.landT;
 
+    // --- Massive bruiser helpers (all zero for earlier heroes) --------------------
+    const postureHunch = clamp01(rig.postureHunch ?? 1);
+    const castP = ws && ws.state.cast.active ? ws.castProgress() : 0;
+    const roarEnv = style.roarPower && castP > 0 ? pulse(castP) : 0;
+    const hunch = style.hunch ? postureHunch * style.hunch * (1 - 0.62 * roarEnv) * (1 - 0.35 * S.crouchBlend) : 0;
+    let hulkSlamDrop = 0; // + pelvis drop / - rise driven by the heavy melee combo
+    if (style.hulkSlam && ws && ws.state.strike.active) {
+      const sp = ws.strikeProgress();
+      const sEnv = Math.pow(Math.sin(clamp01(sp) * Math.PI), 0.72);
+      const sk = ws.state.strike.kind;
+      if (sk === 'jab') hulkSlamDrop = sEnv * 0.11;
+      else if (sk === 'hook') hulkSlamDrop = sEnv * 0.24;
+      else hulkSlamDrop = -sEnv * 0.06;
+    }
+    S.hulkDropSmooth += (hulkSlamDrop - S.hulkDropSmooth) * Math.min(1, dt * 16);
+
     // --- reset eulers -----------------------------------------------------------
     for (const name of Object.keys(E)) { E[name][0] = 0; E[name][1] = 0; E[name][2] = 0; }
 
@@ -475,7 +554,8 @@ export function createAnimGraph(rig, opts = {}) {
     const airPoseAcro = clamp01(S.airTime * 7) * (onGround ? 0 : 1);
     const tuckAcro = 0.55 + 0.45 * S.airCrouch;
     const acroDrop = style.acroJump ? -(landComp * 0.040 + airPoseAcro * tuckAcro * 0.022) * (H / 1.8) : 0;
-    const hipsOffsetY = -hipsDrop + bob + breathe + footfall + hopY + acroDrop;
+    const hulkDropY = -(hunch * style.hunchDrop) - S.hulkDropSmooth - (style.landSquash ? Math.min(0.26, landComp * 0.17 * style.landSquash) : 0);
+    const hipsOffsetY = -hipsDrop + bob + breathe + footfall + hopY + acroDrop + hulkDropY;
 
     const amp = mix(20, 41, S.runBlend) * S.moveBlend * dirActivity * (1 - 0.30 * S.crouchBlend) * style.strideAmpScale;
     const kneeAmp = mix(28, 62, S.runBlend) * S.moveBlend * dirActivity * (1 - 0.15 * S.crouchBlend);
@@ -557,6 +637,49 @@ export function createAnimGraph(rig, opts = {}) {
       addE('Head', 1.0 * li + Math.sin(S.time * 1.6) * 0.7 * li, Math.sin(S.time * 0.42) * 2.6 * li * idleW, 0);
     }
 
+    // Massive hunched combat stance: deep forward fold, head pushed forward but level, wide knees.
+    // The pelvis drop above is solved by the foot IK, so both feet stay planted flat.
+    if (hunch > 0.001) {
+      addE('Hips', 5 * hunch, 0, 0);
+      addE('Spine', style.hunchBend * 0.52 * hunch, 0, 0);
+      addE('Spine1', style.hunchBend * 0.42 * hunch, 0, 0);
+      addE('Neck', -style.hunchBend * 0.22 * hunch, 0, 0);
+      addE('Head', -style.hunchBend * 0.30 * hunch, 0, 0);
+      addE('UpperLeg_L', 0, 0, style.hunchAbduct * hunch);
+      addE('UpperLeg_R', 0, 0, -style.hunchAbduct * hunch);
+    }
+
+    // Heavy weight-roll stride: hips roll over the planted foot, torso and shoulders counter-sway.
+    if (style.heavyStride) {
+      const hs = style.heavyStride * S.moveBlend * (1 - 0.35 * S.crouchBlend);
+      if (hs > 0.001) {
+        const roll = Math.sin(S.phase);
+        addE('Hips', 0, 0, roll * 4.2 * hs);
+        addE('Spine', 0, 0, -roll * 2.8 * hs);
+        addE('Spine1', 0, roll * 5.0 * hs, -roll * 1.6 * hs);
+        addE('Head', 0, -roll * 3.4 * hs, 0);
+        addE('Shoulder_L', 0, 0, roll * 2.6 * hs);
+        addE('Shoulder_R', 0, 0, -roll * 2.6 * hs);
+      }
+    }
+
+    // Huge slow breathing heave in the chest and shoulders.
+    if (style.massiveBreathe) {
+      const mb = Math.sin(S.time * 1.15) * style.massiveBreathe * (1 - 0.55 * S.runBlend);
+      addE('Spine1', -mb * 1.3, 0, 0);
+      addE('Head', mb * 0.9, 0, 0);
+    }
+
+    // Deep landing squash: torso folds over the loaded legs (pelvis drop solved by foot IK).
+    if (style.landSquash) {
+      const lsq = style.landSquash * landComp;
+      if (lsq > 0.0001) {
+        addE('Spine', 10 * lsq, 0, 0);
+        addE('Spine1', 7 * lsq, 0, 0);
+        addE('Head', -10 * lsq, 0, 0);
+      }
+    }
+
     // Acrobatic jump knee-tuck + compressed landing shock absorb.
     if (style.acroJump) {
       const ap = airPoseAcro;
@@ -587,12 +710,23 @@ export function createAnimGraph(rig, opts = {}) {
       POSE_T.Hand_L[2] += 5.0 * li; POSE_T.Hand_R[2] += -5.0 * li;
     }
 
+    // Hunched arms: shoulders rolled forward, elbows out, fists carried low and wide.
+    if (style.hunch) {
+      const hz = postureHunch * style.hunch * (1 - 0.62 * roarEnv);
+      if (hz > 0.001) {
+        POSE_T.Shoulder_L[0] += -5 * hz; POSE_T.Shoulder_R[0] += -5 * hz;
+        POSE_T.UpperArm_L[0] += -8 * hz; POSE_T.UpperArm_R[0] += -8 * hz;
+        POSE_T.UpperArm_L[2] += 9 * hz; POSE_T.UpperArm_R[2] += -9 * hz;
+        POSE_T.Forearm_L[0] += -22 * hz; POSE_T.Forearm_R[0] += -22 * hz;
+      }
+    }
+
     if (ws) {
       // Guard hold
       poseAddDelta(UNARMED_POSES.guard, ws.guardBlend());
 
-      // Power / cast: palm thrust forward + spine twist
-      if (ws.state.cast.active) {
+      // Power / cast: palm thrust forward + spine twist (heroes without the roaring power pose)
+      if (ws.state.cast.active && !style.roarPower) {
         const p = ws.castProgress();
         const env = pulse(p);
         poseAddDelta(UNARMED_POSES.cast, env);
@@ -601,8 +735,17 @@ export function createAnimGraph(rig, opts = {}) {
         addE('Spine', -2 * env, -4 * env, 0);
       }
 
+      // Hulk wide roaring chest-out power pose: back arches, arms flare wide and flexed, head thrown back.
+      if (style.roarPower && roarEnv > 0.0005) {
+        poseAddDelta(HULK_POSES.roar, roarEnv);
+        addE('Spine', -6 * roarEnv, 0, 0);
+        addE('Spine1', -11 * roarEnv, 0, 0);
+        addE('Neck', -5 * roarEnv, 0, 0);
+        addE('Head', -13 * roarEnv, 0, 0);
+      }
+
       // Strike combo: jab / hook / upper, each with a snappy envelope + torso twist
-      if (ws.state.strike.active) {
+      if (ws.state.strike.active && !style.hulkSlam) {
         const p = ws.strikeProgress();
         const kind = ws.state.strike.kind;
         const env = Math.pow(Math.sin(clamp01(p) * Math.PI), 0.72);
@@ -612,6 +755,32 @@ export function createAnimGraph(rig, opts = {}) {
         else if (kind === 'hook') addE('Spine1', 3 * env, 30 * env, 0);
         else { addE('Spine1', -10 * env, -12 * env, 0); addE('Spine', -4 * env, -4 * env, 0); }
         addE('Head', 2 * env, kind === 'hook' ? -10 * env : 8 * env, 0);
+      }
+
+      // Hulk melee combo: heavy right hammer smash -> double-fist overhead ground slam -> huge uppercut.
+      if (style.hulkSlam && ws.state.strike.active) {
+        const hp = ws.strikeProgress();
+        const hk = ws.state.strike.kind;
+        const hEnv = Math.pow(Math.sin(clamp01(hp) * Math.PI), 0.72);
+        const windEnv = sstep(0.02, 0.20, hp) * (1 - sstep(0.30, 0.52, hp));
+        if (hk === 'jab') {
+          poseAddDelta(HULK_POSES.smashWind, windEnv);
+          poseAddDelta(HULK_POSES.smash, hEnv);
+          addE('Spine', 16 * hEnv - 8 * windEnv, 0, 0);
+          addE('Spine1', 18 * hEnv - 6 * windEnv, 14 * hEnv, 0);
+          addE('Head', -8 * hEnv, -6 * hEnv, 0);
+        } else if (hk === 'hook') {
+          poseAddDelta(HULK_POSES.slamWind, windEnv);
+          poseAddDelta(HULK_POSES.slam, hEnv);
+          addE('Spine', 24 * hEnv - 6 * windEnv, 0, 0);
+          addE('Spine1', 20 * hEnv - 5 * windEnv, 0, 0);
+          addE('Head', -14 * hEnv, 0, 0);
+        } else {
+          poseAddDelta(HULK_POSES.upper, hEnv);
+          addE('Spine', -10 * hEnv, 0, 0);
+          addE('Spine1', -8 * hEnv, -22 * hEnv, 0);
+          addE('Head', -6 * hEnv, 12 * hEnv, 0);
+        }
       }
 
       // Inspect / emote: hand to chin, head tilt, torso lean
@@ -763,6 +932,17 @@ export function createAnimGraph(rig, opts = {}) {
         addE('Spine1', -3 * sw, -9 * sw, 0);
         addE('Head', 1.5 * sw, 5 * sw, 0);
       }
+    }
+    // Massive bruiser snarl flare: attacks pull the upper lip back to bare the clenched teeth.
+    if (style.roarSnarl) {
+      let atk = 0;
+      if (ws && ws.state.cast.active) atk = Math.max(atk, pulse(clamp01(castP)));
+      if (ws && ws.state.strike.active) {
+        const snap = Math.pow(Math.sin(clamp01(ws.strikeProgress()) * Math.PI), 0.6);
+        atk = Math.max(atk, snap * (ws.state.strike.kind === 'upper' ? 1.0 : 0.85));
+      }
+      S.snarlFlare += (atk * style.roarSnarl - S.snarlFlare) * Math.min(1, dt * 22);
+      if (rig.applySnarl) rig.applySnarl(clamp01((rig.snarlBase ?? 0) + S.snarlFlare));
     }
     // flinch displacement written to Head bone local position after euler application (below)
     const flinchShift = _v1.set(clamp(S.flinchR * 0.0022, -0.02, 0.02), -S.dip * 0.028, clamp(-S.flinchP * 0.0015, -0.012, 0.012));

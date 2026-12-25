@@ -21,7 +21,7 @@
   <header id="hud-top">
     <div class="brand">
       <span class="brand__tag">3D ROSTER · UNARMED SHOWCASE</span>
-      <span class="brand__title" id="brand-title">SPIDER-MAN (ANDREW GARFIELD) · PROMPT 3</span>
+      <span class="brand__title" id="brand-title">HULK (BRUCE BANNER) · PROMPT 4</span>
     </div>
     <div class="chips">
       <span class="chip" id="chip-mode">THIRD_PERSON_FRONT</span>
@@ -78,6 +78,7 @@
         <div class="row row--compact">
           <label class="label" for="sel-hero">Hero</label>
           <select id="sel-hero">
+            <option value="hulk">Hulk / Bruce Banner (Prompt 4)</option>
             <option value="spiderman_andrew">Spider-Man / Andrew Garfield (Prompt 3)</option>
             <option value="spiderman">Spider-Man / Tom Holland (Prompt 2)</option>
             <option value="doom">Doctor Doom (Prompt 1)</option>
@@ -90,6 +91,30 @@
         <h3>Silhouette Comparison</h3>
         <label class="check"><input type="checkbox" id="chk-compare" /> Side-by-side silhouette vs Tom Holland (stand them together)</label>
         <div class="readout" id="compare-readout">Andrew 1.79 m (7.8 H) · Tom 1.73 m (7.5 H) · Δ +0.06 m</div>
+      </section>
+
+      <section id="sec-snarl" style="display:none">
+        <h3>Hulk snarlIntensity (0.0 → 1.0)</h3>
+        <div class="slider"><label for="rng-snarl">snarlIntensity</label><input id="rng-snarl" type="range" min="0" max="1" step="0.01" value="0" /><span id="val-snarl">0.00</span></div>
+        <p class="note">Morph hook: pulls the upper lip back and drops the brows to bare the clenched white teeth. Roar / melee attacks add an automatic flare.</p>
+      </section>
+
+      <section id="sec-posture" style="display:none">
+        <h3>Hulk posture — Upright (2.50 m) vs Hunched (2.25 m)</h3>
+        <div class="slider"><label for="rng-posture">hunch</label><input id="rng-posture" type="range" min="0" max="1" step="0.01" value="1" /><span id="val-posture">2.25 m hunched</span></div>
+        <p class="note">1.00 = default forward-hunched combat stance (2.25 m). 0.00 = upright (2.50 m). Foot IK keeps both 5-toe feet planted flat.</p>
+      </section>
+
+      <section id="sec-hitbox" style="display:none">
+        <h3>Hulk hitboxes</h3>
+        <div class="row row--compact">
+          <label class="label" for="sel-hitbox">Hitbox set</label>
+          <select id="sel-hitbox">
+            <option value="CANON_BOSS">CANON_BOSS (true hunched bulk, 7 volumes)</option>
+            <option value="NORMALIZED_COMP">NORMALIZED_COMP (2.5 m tactical capsule)</option>
+          </select>
+        </div>
+        <p class="note">Turn on "Hitgroup debug cages" above to compare both sets.</p>
       </section>
 
       <section>

@@ -197,6 +197,17 @@ const RECIPES = {
       return clamp01(0.5 + radial * 0.22 + lattice * 0.28);
     },
   },
+  // Coarse jet-black matted hair: thick strand clumps with ragged direction changes (Hulk, Prompt 4).
+  coarseHair: {
+    base: [0.20, 0.195, 0.185], metallic: 0.0, roughness: 0.78, metalVar: 0.0, roughVar: 0.07, aoDepth: 0.55,
+    normStrength: 2.4, albedoContrast: 0.30,
+    height(u, v) {
+      const strand = Math.pow(Math.abs(Math.sin((u * 22 + Math.sin(v * Math.PI * 2 * 3) * 1.5) * Math.PI)), 0.55);
+      const clump = fbm(u, v, 6, 3, 127);
+      const frizz = tileNoise(u * 96, v * 96, 96, 96, 131) * 0.14;
+      return clamp01(0.15 + strand * 0.42 + clump * 0.34 + frizz);
+    },
+  },
   // Doctor Doom gauntlet palm vent: MAER.B emissive mask is fully lit for the emerald arcane glow.
   arcaneEmerald: {
     base: [0.16, 0.70, 0.34], metallic: 0.18, roughness: 0.34, metalVar: 0.03, roughVar: 0.06, aoDepth: 0.3,

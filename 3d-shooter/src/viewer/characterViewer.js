@@ -21,19 +21,21 @@ import { createFoundationMannequin } from '../character/foundationMannequin.js';
 import { createDoctorDoom } from '../character/doom.js';
 import { createSpiderManTom } from '../character/spiderman_tom.js';
 import { createSpiderManAndrew } from '../character/spiderman_andrew.js';
+import { createHulk } from '../character/hulk.js';
 import { getViewmodelRig, getHitgroups } from '../character/characterBase.js';
 
 const ARENA_LIMIT = 5.4;
 // Registered heroes (shared showcase viewer).
-// ?hero=spiderman_andrew (default, Prompt 3) | ?hero=spiderman | ?hero=doom | ?hero=mannequin.
+// ?hero=hulk (default, Prompt 4) | ?hero=spiderman_andrew | ?hero=spiderman | ?hero=doom | ?hero=mannequin.
 const HERO_REGISTRY = Object.freeze({
+  hulk: { label: 'Hulk / Bruce Banner (Prompt 4)', prompt: 4, create: (opts) => createHulk(opts) },
   spiderman_andrew: { label: 'Spider-Man / Andrew Garfield (Prompt 3)', prompt: 3, create: (opts) => createSpiderManAndrew(opts) },
   spiderman: { label: 'Spider-Man / Tom Holland (Prompt 2)', prompt: 2, create: (opts) => createSpiderManTom(opts) },
   doom: { label: 'Doctor Doom (Prompt 1)', prompt: 1, create: (opts) => createDoctorDoom(opts) },
   mannequin: { label: 'Foundation Mannequin (Prompt 0)', prompt: 0, create: (opts) => createFoundationMannequin(opts) },
 });
-const HERO_PARAM = (new URLSearchParams(window.location.search).get('hero') || 'spiderman_andrew').toLowerCase();
-const HERO_ID = HERO_REGISTRY[HERO_PARAM] ? HERO_PARAM : 'spiderman_andrew';
+const HERO_PARAM = (new URLSearchParams(window.location.search).get('hero') || 'hulk').toLowerCase();
+const HERO_ID = HERO_REGISTRY[HERO_PARAM] ? HERO_PARAM : 'hulk';
 const COMPARE_HERO = 'spiderman'; // hero registry key for Tom Holland (Prompt 2)
 const COMPARE_OFFSET_X = 0.74; // side-by-side silhouette comparison: Tom stands to Andrew's +X side (world X)
 
@@ -220,6 +222,9 @@ export function startViewer() {
     ragdollAuto: false,
     eyeSquint: 0,
     compareTom: false, // Prompt 3: side-by-side silhouette comparison vs Tom Holland
+    snarl: 0, // Prompt 4 (Hulk): snarlIntensity morph base 0..1
+    postureHunch: 1, // Prompt 4 (Hulk): 1 = hunched combat stance (2.25 m default) .. 0 = upright (2.50 m)
+    hitboxMode: 'CANON_BOSS', // Prompt 4 (Hulk): CANON_BOSS | NORMALIZED_COMP
   };
 
   const presetRef = { current: 'cs2' };
@@ -399,6 +404,23 @@ export function startViewer() {
   }
   function toggleTurntable() { V.turntable = !V.turntable; syncUI(); }
 
+  // Prompt 4 (Hulk) live controls: snarl morph, upright/hunched posture, hitbox set.
+  function setSnarl(v) {
+    V.snarl = clamp01(v);
+    if (rig.setSnarlIntensity) rig.setSnarlIntensity(V.snarl);
+    syncUI();
+  }
+  function setPosture(v) {
+    V.postureHunch = clamp01(v);
+    if (rig.setPosture) rig.setPosture(V.postureHunch);
+    syncUI();
+  }
+  function setHitboxMode(mode) {
+    V.hitboxMode = mode === 'NORMALIZED_COMP' ? 'NORMALIZED_COMP' : 'CANON_BOSS';
+    if (rig.setHitboxMode) rig.setHitboxMode(V.hitboxMode);
+    syncUI();
+  }
+
   function doAbility(key) {
     if (anim.ragdolled && key !== 'idle') { anim.restoreFromRagdoll(); V.ragdollAuto = false; }
     ability.trigger(key);
@@ -546,6 +568,9 @@ export function startViewer() {
     on('chk-hitgroups', 'change', (e) => applyHitgroups(e.target.checked));
     on('chk-aimray', 'change', (e) => { V.aimRay = e.target.checked; syncUI(); });
     on('rng-squint', 'input', (e) => setEyeSquint(parseFloat(e.target.value)));
+    on('rng-snarl', 'input', (e) => setSnarl(parseFloat(e.target.value)));
+    on('rng-posture', 'input', (e) => setPosture(parseFloat(e.target.value)));
+    on('sel-hitbox', 'change', (e) => setHitboxMode(e.target.value));
 
     on('rng-vmfov', 'input', (e) => { cameraRig.setVmFov(parseFloat(e.target.value)); syncUI(); });
     on('rng-vmx', 'input', (e) => { cameraRig.setVmOffset('x', parseFloat(e.target.value)); syncUI(); });
@@ -593,6 +618,7 @@ export function startViewer() {
       'btn-cam-cycle', 'btn-turntable', 'chk-turntable', 'sel-env', 'sel-lighting', 'sel-profile', 'sel-faction', 'chk-boost', 'chk-sockets', 'chk-hitgroups',
       'rng-vmfov', 'rng-vmx', 'rng-vmy', 'rng-vmz', 'sel-preset', 'chk-ramp', 'chk-aimray',
       'rng-squint', 'val-squint', 'sec-squint',
+      'rng-snarl', 'val-snarl', 'sec-snarl', 'rng-posture', 'val-posture', 'sec-posture', 'sel-hitbox', 'sec-hitbox',
       'sec-compare', 'chk-compare', 'compare-readout',
       'error-banner', 'panel', 'panel-toggle', 'left-controls', 'left-toggle', 'brand-title',
     ];
@@ -645,6 +671,14 @@ export function startViewer() {
     if (ui['sec-squint']) ui['sec-squint'].style.display = rig.setEyeSquint ? '' : 'none';
     if (ui['sec-compare']) ui['sec-compare'].style.display = HERO_ID === 'spiderman_andrew' ? '' : 'none';
     setChk('chk-compare', V.compareTom);
+    if (ui['sec-snarl']) ui['sec-snarl'].style.display = rig.setSnarlIntensity ? '' : 'none';
+    if (ui['sec-posture']) ui['sec-posture'].style.display = rig.setPosture ? '' : 'none';
+    if (ui['sec-hitbox']) ui['sec-hitbox'].style.display = rig.setHitboxMode ? '' : 'none';
+    setVal('rng-snarl', V.snarl.toFixed(2));
+    setText('val-snarl', V.snarl.toFixed(2));
+    setVal('rng-posture', V.postureHunch.toFixed(2));
+    setText('val-posture', `${(2.50 - 0.25 * V.postureHunch).toFixed(2)} m${V.postureHunch > 0.5 ? ' hunched' : ' upright'}`);
+    setVal('sel-hitbox', V.hitboxMode);
   }
 
   function updateHUD() {
@@ -875,6 +909,9 @@ export function startViewer() {
   setRamp(false);
   applyEnvironment('midtown');
   applyCompare(false);
+  if (rig.setSnarlIntensity) rig.setSnarlIntensity(V.snarl);
+  if (rig.setPosture) rig.setPosture(V.postureHunch);
+  if (rig.setHitboxMode) rig.setHitboxMode(V.hitboxMode);
   syncUI();
 
   // Debug / test API (used by automated checks and future hero registration)
@@ -913,6 +950,9 @@ export function startViewer() {
     setVmOffset(axis, v) { cameraRig.setVmOffset(axis, v); syncUI(); },
     setVmFov(v) { cameraRig.setVmFov(v); syncUI(); },
     setEyeSquint,
+    setSnarl,
+    setPosture,
+    setHitboxMode,
     teleport(x, z) { sim.state.pos.set(x, groundHeightAt(x, z), z); sim.state.vel.set(0, 0, 0); anim.setBodyYaw(V.aim.yaw); },
     snapshot() {
       const eff = cameraRig.effectiveMode();
@@ -942,6 +982,13 @@ export function startViewer() {
         eyeSquint: rig.eyeSquint ?? 0,
         eyeSquintBase: V.eyeSquint,
         eyeImpulse: anim.state.eyeImpulse ?? 0,
+        snarlIntensity: rig.snarlIntensity ?? 0,
+        snarlBase: V.snarl,
+        snarlFlare: anim.state.snarlFlare ?? 0,
+        postureHunch: rig.postureHunch ?? null,
+        postureHeight: rig.postureHunch !== undefined
+          ? +(rig.bones.Head.getWorldPosition(new THREE.Vector3()).y - sim.state.pos.y + 0.25).toFixed(3) : null,
+        hitboxMode: rig.hitboxMode ?? null,
         position: sim.state.pos.toArray(),
         activeBones: anim.state.ragdollChunks.length,
         ability: {
@@ -964,6 +1011,7 @@ export function startViewer() {
         prebake: { surfaces: surfaceCount, envPresets: envCount, ms: prebakeMs },
         viewmodelRig: !!getViewmodelRig(rig),
         cloth: rig.clothChains ? { chains: rig.clothChains.length, names: rig.clothChains.map((c) => c.name) } : null,
+        hitgroupsCount: getHitgroups(rig).length,
       };
     },
   };
