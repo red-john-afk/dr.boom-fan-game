@@ -9,7 +9,7 @@ import { VIEWMODEL, SPRING_ARM, MOVEMENT_PRESETS } from '../core/config.js';
 import { prebakeTextures, getFloorTexture, clamp, clamp01 } from '../core/textures.js';
 import {
   prebakeMaterials, setLightingPreset, setBucketProfile, tickMaterials,
-  createEnvironmentMaterial,
+  createEnvironmentMaterial, unregisterMaterial,
 } from '../core/materials.js';
 import { createMovementSim, wishDirFromInput } from '../core/movement.js';
 import { createAbilityState, ABILITIES } from '../core/abilityState.js';
@@ -20,17 +20,22 @@ import { createMidtownArena, sampleStepHeight } from '../core/arena.js';
 import { createFoundationMannequin } from '../character/foundationMannequin.js';
 import { createDoctorDoom } from '../character/doom.js';
 import { createSpiderManTom } from '../character/spiderman_tom.js';
+import { createSpiderManAndrew } from '../character/spiderman_andrew.js';
 import { getViewmodelRig, getHitgroups } from '../character/characterBase.js';
 
 const ARENA_LIMIT = 5.4;
-// Registered heroes (shared showcase viewer). ?hero=spiderman (default, Prompt 2) | ?hero=doom | ?hero=mannequin.
+// Registered heroes (shared showcase viewer).
+// ?hero=spiderman_andrew (default, Prompt 3) | ?hero=spiderman | ?hero=doom | ?hero=mannequin.
 const HERO_REGISTRY = Object.freeze({
+  spiderman_andrew: { label: 'Spider-Man / Andrew Garfield (Prompt 3)', prompt: 3, create: (opts) => createSpiderManAndrew(opts) },
   spiderman: { label: 'Spider-Man / Tom Holland (Prompt 2)', prompt: 2, create: (opts) => createSpiderManTom(opts) },
   doom: { label: 'Doctor Doom (Prompt 1)', prompt: 1, create: (opts) => createDoctorDoom(opts) },
   mannequin: { label: 'Foundation Mannequin (Prompt 0)', prompt: 0, create: (opts) => createFoundationMannequin(opts) },
 });
-const HERO_PARAM = (new URLSearchParams(window.location.search).get('hero') || 'spiderman').toLowerCase();
-const HERO_ID = HERO_REGISTRY[HERO_PARAM] ? HERO_PARAM : 'spiderman';
+const HERO_PARAM = (new URLSearchParams(window.location.search).get('hero') || 'spiderman_andrew').toLowerCase();
+const HERO_ID = HERO_REGISTRY[HERO_PARAM] ? HERO_PARAM : 'spiderman_andrew';
+const COMPARE_HERO = 'spiderman'; // hero registry key for Tom Holland (Prompt 2)
+const COMPARE_OFFSET_X = 0.74; // side-by-side silhouette comparison: Tom stands to Andrew's +X side (world X)
 
 export function startViewer() {
   const $ = (id) => document.getElementById(id);
@@ -214,12 +219,54 @@ export function startViewer() {
     lastHudUpdate: 0,
     ragdollAuto: false,
     eyeSquint: 0,
+    compareTom: false, // Prompt 3: side-by-side silhouette comparison vs Tom Holland
   };
 
   const presetRef = { current: 'cs2' };
 
   // Midtown arena (created lazily when the environment is active; disposed on toggle away).
   let arena = null;
+
+  // Side-by-side silhouette comparison rig (Tom Holland, Prompt 2) — only for the Andrew Garfield hero.
+  let compareRig = null;
+  let compareAnim = null;
+  const _cmpPos = new THREE.Vector3();
+  const ZERO_VEL = { x: 0, y: 0, z: 0 };
+
+  function disposeRig(rig) {
+    if (!rig) return;
+    const mats = new Set();
+    const kill = (rootObj) => {
+      if (!rootObj) return;
+      rootObj.traverse((o) => {
+        if (o.geometry) o.geometry.dispose();
+        const ml = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of ml) if (m) mats.add(m);
+      });
+      if (rootObj.parent) rootObj.parent.remove(rootObj);
+    };
+    kill(rig.root);
+    if (rig.viewmodel) kill(rig.viewmodel.root);
+    for (const m of mats) { unregisterMaterial(m); m.dispose(); }
+  }
+
+  function applyCompare(on) {
+    const want = !!on && HERO_ID === 'spiderman_andrew';
+    V.compareTom = want;
+    if (want && !compareRig) {
+      compareRig = HERO_REGISTRY[COMPARE_HERO].create({ profile: V.profile, faction: 'OFF' });
+      compareRig.root.name = 'CompareRig_TomHolland';
+      worldScene.add(compareRig.root);
+      compareAnim = createAnimGraph(compareRig, { initialYaw: 0 });
+      compareRig.anim = compareAnim;
+      compareRig.bodyYawProvider = () => compareAnim.bodyYaw;
+    } else if (!want && compareRig) {
+      disposeRig(compareRig);
+      compareRig = null;
+      compareAnim = null;
+    }
+    syncUI();
+  }
 
   function groundHeightAt(x, z) {
     if (V.environment === 'midtown' && arena) return sampleStepHeight(arena.stepSurfaces, x, z);
@@ -490,6 +537,7 @@ export function startViewer() {
       });
     }
     on('sel-env', 'change', (e) => applyEnvironment(e.target.value));
+    on('chk-compare', 'change', (e) => applyCompare(e.target.checked));
     on('sel-lighting', 'change', (e) => applyLighting(e.target.value));
     on('sel-profile', 'change', (e) => applyProfile(e.target.value));
     on('sel-faction', 'change', (e) => applyFaction(e.target.value));
@@ -545,6 +593,7 @@ export function startViewer() {
       'btn-cam-cycle', 'btn-turntable', 'chk-turntable', 'sel-env', 'sel-lighting', 'sel-profile', 'sel-faction', 'chk-boost', 'chk-sockets', 'chk-hitgroups',
       'rng-vmfov', 'rng-vmx', 'rng-vmy', 'rng-vmz', 'sel-preset', 'chk-ramp', 'chk-aimray',
       'rng-squint', 'val-squint', 'sec-squint',
+      'sec-compare', 'chk-compare', 'compare-readout',
       'error-banner', 'panel', 'panel-toggle', 'left-controls', 'left-toggle', 'brand-title',
     ];
     void HERO_REGISTRY;
@@ -594,6 +643,8 @@ export function startViewer() {
     setVal('rng-squint', V.eyeSquint.toFixed(2));
     setText('val-squint', V.eyeSquint.toFixed(2));
     if (ui['sec-squint']) ui['sec-squint'].style.display = rig.setEyeSquint ? '' : 'none';
+    if (ui['sec-compare']) ui['sec-compare'].style.display = HERO_ID === 'spiderman_andrew' ? '' : 'none';
+    setChk('chk-compare', V.compareTom);
   }
 
   function updateHUD() {
@@ -731,6 +782,15 @@ export function startViewer() {
       groundHeightAt,
     });
 
+    // 3b. Side-by-side silhouette comparison: Tom Holland idles beside Andrew with the same spin / yaw.
+    if (compareRig && compareAnim) {
+      _cmpPos.set(sim.state.pos.x + COMPARE_OFFSET_X, sim.state.pos.y, sim.state.pos.z);
+      compareAnim.update(dt, {
+        position: _cmpPos, vel: ZERO_VEL, aimYaw: totalYaw, aimPitch: 0, onGround: true, crouchBlend: 0,
+        runMaxSpeed: sim.preset.runSpeed, spinOffset: ragdolled ? 0 : V.spin, ability: null, isFirstPerson: false, groundHeightAt,
+      });
+    }
+
     // 4. Camera rig (F5 state machine, spring arm, parallax convergence, viewmodel projection)
     rig.getEyeWorld(_eye, sim.state.crouchBlend);
     const eff = cameraRig.update(dt, {
@@ -814,6 +874,7 @@ export function startViewer() {
   applyHitgroups(false);
   setRamp(false);
   applyEnvironment('midtown');
+  applyCompare(false);
   syncUI();
 
   // Debug / test API (used by automated checks and future hero registration)
@@ -876,6 +937,8 @@ export function startViewer() {
         occluded: V.occluded,
         ragdolled: anim.ragdolled,
         ragdollSeed: anim.state.ragdollSeed,
+        compareTom: !!compareRig,
+        compare: compareRig ? { active: true, hero: COMPARE_HERO, offsetX: COMPARE_OFFSET_X, height: compareRig.height } : { active: false },
         eyeSquint: rig.eyeSquint ?? 0,
         eyeSquintBase: V.eyeSquint,
         eyeImpulse: anim.state.eyeImpulse ?? 0,

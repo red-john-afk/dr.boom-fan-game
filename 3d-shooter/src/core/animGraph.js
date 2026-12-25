@@ -110,6 +110,10 @@ export function createAnimGraph(rig, opts = {}) {
     hopShuffle: false,      // rapid turn-in-place hop-shuffle with vertical bounce
     lowStance: 0,           // springy low-center-of-gravity stance (coiled knees, forward torso)
     acroJump: false,        // acrobatic jump knee-tuck + compressed landing shock absorb
+    acroTuck: 1,            // mid-air knee-tuck amplitude multiplier
+    looseIdle: 0,           // loose taller athletic idle (upright spine sway, relaxed open arms)
+    dipCrouch: 0,           // counter-strafe crouch dip (pelvis drop handled by foot IK)
+    webSwing: 0,            // expressive open-palm web-flick / arm swing on cast
     webShooter: false,      // wrist-flick web-cast recoil + eyeSquint impulse (0.0 -> 0.75 -> 0.25)
   }, rig.animStyle || {});
   const restPos = new Map();
@@ -541,10 +545,22 @@ export function createAnimGraph(rig, opts = {}) {
       }
     }
 
+    // Loose taller athletic idle: slow weight shift, upright spine, small head drift (long-limbed heroes).
+    if (style.looseIdle) {
+      const li = style.looseIdle;
+      const idleW = 1 - S.moveBlend;
+      const sway = Math.sin(S.time * 0.85), sway2 = Math.sin(S.time * 0.55 + 0.8);
+      addE('Hips', 1.1 * li, 0, sway * 0.9 * li * idleW);
+      addE('Spine', -2.4 * li, sway2 * 1.1 * li * (1 - S.runBlend), sway * 1.6 * li * idleW);
+      addE('Spine1', -1.6 * li, 0, sway * 1.1 * li * (1 - S.runBlend));
+      addE('Neck', 2.2 * li, -sway2 * 1.2 * li * idleW, -sway * 0.8 * li * idleW);
+      addE('Head', 1.0 * li + Math.sin(S.time * 1.6) * 0.7 * li, Math.sin(S.time * 0.42) * 2.6 * li * idleW, 0);
+    }
+
     // Acrobatic jump knee-tuck + compressed landing shock absorb.
     if (style.acroJump) {
       const ap = airPoseAcro;
-      const tuck = tuckAcro;
+      const tuck = tuckAcro * style.acroTuck;
       for (const tag of ['_L', '_R']) {
         addE('UpperLeg' + tag, -40 * ap * tuck - 22 * landComp, 0, 0);
         addE('LowerLeg' + tag, 74 * ap * tuck + 36 * landComp, 0, 0);
@@ -560,6 +576,16 @@ export function createAnimGraph(rig, opts = {}) {
     // ===========================================================================
     poseReset();
     void landComp; // landing compression is already folded into the locomotion layer
+
+    // Loose idle arms for long-limbed heroes: elbows less bent, hands carried slightly away from the body.
+    if (style.looseIdle) {
+      const li = style.looseIdle * (1 - 0.6 * S.moveBlend);
+      POSE_T.UpperArm_L[0] += -3.0 * li; POSE_T.UpperArm_L[2] += 5.5 * li;
+      POSE_T.UpperArm_R[0] += -3.0 * li; POSE_T.UpperArm_R[2] += -5.5 * li;
+      POSE_T.Forearm_L[0] += 11.0 * li; POSE_T.Forearm_R[0] += 11.0 * li;
+      POSE_T.Shoulder_L[2] += 1.5 * li; POSE_T.Shoulder_R[2] += -1.5 * li;
+      POSE_T.Hand_L[2] += 5.0 * li; POSE_T.Hand_R[2] += -5.0 * li;
+    }
 
     if (ws) {
       // Guard hold
@@ -637,8 +663,10 @@ export function createAnimGraph(rig, opts = {}) {
     // LAYER 3 — PROCEDURAL ADDITIVE
     // ===========================================================================
     // Counter-strafe head dip on rapid velocity reversals (+ optional cape whip)
-    if (Math.abs(localR) > 0.25 && Math.abs(S.prevStrafe) > 1.25 && Math.sign(localR) !== Math.sign(S.prevStrafe)) {
-      S.dipVel += 1.15 * style.dipGain;
+    // A quick reversal snaps the local strafe velocity across zero in one frame, so the
+    // post-reversal sample can be small: accept any clear sign flip with a fast prior speed.
+    if (Math.abs(localR) > 0.05 && Math.abs(S.prevStrafe) > 1.25 && Math.sign(localR) !== Math.sign(S.prevStrafe)) {
+      S.dipVel += 1.45 * style.dipGain;
       if (rig.cloth && style.capeWhip > 0) {
         const sgn = Math.sign(localR || 1);
         _v6.set(Math.cos(S.bodyYaw) * sgn, 0.45, -Math.sin(S.bodyYaw) * sgn).normalize();
@@ -649,9 +677,13 @@ export function createAnimGraph(rig, opts = {}) {
     // cast recovery (exponential)
     S.kick *= Math.exp(-dt / 0.055);
     if (S.kick < 0.001) S.kick = 0;
-    // dip spring
-    S.dipVel += (-150 * S.dip - 19 * S.dipVel) * dt;
-    S.dip += S.dipVel * dt;
+    // dip spring (fixed sub-steps so the crouch dip stays sharp at low or uneven frame rates)
+    for (let rem = Math.min(dt, 0.1); rem > 1e-6; ) {
+      const h = Math.min(rem, 1 / 120);
+      S.dipVel += (-150 * S.dip - 19 * S.dipVel) * h;
+      S.dip += S.dipVel * h;
+      rem -= h;
+    }
     S.dip = clamp(S.dip, -0.6, 0.8);
     // flinch spring (capped)
     S.flinchPV += (-120 * S.flinchP - 16 * S.flinchPV) * dt; S.flinchP += S.flinchPV * dt;
@@ -719,6 +751,18 @@ export function createAnimGraph(rig, opts = {}) {
         addE('Hand_R', -58 * wk, 0, 14 * wk);
         addE('Spine1', -2.5 * wk, -3.5 * wk, 0);
       }
+      // Expressive open-palm web-flick / swing: elbow opens, palm sweeps outward, left arm counterbalances.
+      if (style.webSwing && wk > 0.01) {
+        const sw = style.webSwing * wk;
+        addE('Shoulder_R', 0, 9 * sw, 4 * sw);
+        addE('UpperArm_R', -10 * sw, 12 * sw, -8 * sw);
+        addE('Forearm_R', 24 * sw, 8 * sw, 0);
+        addE('Hand_R', 16 * sw, 0, -26 * sw);
+        addE('UpperArm_L', 9 * sw, 6 * sw, 13 * sw);
+        addE('Forearm_L', -12 * sw, 0, 0);
+        addE('Spine1', -3 * sw, -9 * sw, 0);
+        addE('Head', 1.5 * sw, 5 * sw, 0);
+      }
     }
     // flinch displacement written to Head bone local position after euler application (below)
     const flinchShift = _v1.set(clamp(S.flinchR * 0.0022, -0.02, 0.02), -S.dip * 0.028, clamp(-S.flinchP * 0.0015, -0.012, 0.012));
@@ -732,6 +776,8 @@ export function createAnimGraph(rig, opts = {}) {
     // Head / Hips offsets
     bones.Head.position.add(flinchShift);
     bones.Hips.position.y += hipsOffsetY;
+    // Counter-strafe crouch dip: pelvis drops, the foot IK pass bends the knees to keep both feet planted.
+    if (style.dipCrouch) bones.Hips.position.y -= Math.max(0, S.dip) * 0.42 * style.dipCrouch;
 
     rig.root.updateMatrixWorld(true);
 

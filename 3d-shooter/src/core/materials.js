@@ -7,7 +7,7 @@ import { getSurfaceSet, getLUTs } from './textures.js';
 import { getEnvironment, prebakeEnvironments } from './ibl.js';
 import {
   CHARACTER_VERT, CHARACTER_FRAG, ENV_VERT, ENV_FRAG, ENV_ALPHA_FRAG, VFX_VERT, VFX_FRAG, RIM_VERT, RIM_FRAG,
-} from './shaders.js';
+} from './shaders.js?v=3'; // ?v=3 busts stale module cache after the clearcoat uniform addition
 import { PROFILES, LIGHTING_PRESETS, RIM_PRESETS } from './config.js';
 
 const registry = [];
@@ -144,6 +144,7 @@ export function createCharacterMaterial(opts = {}) {
       uDiffuseGain: { value: 1.0 },
       uRimGain: { value: 1.0 },
       uExposure: { value: 1.0 },
+      uClearcoat: { value: opts.clearcoat ?? 0.0 },
       uWaxGain: { value: opts.waxGain ?? 1.0 },
       uSkinMode: { value: opts.skinMode ? 1.0 : 0.0 },
       uBoost: { value: 0.0 },

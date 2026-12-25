@@ -21,7 +21,7 @@
   <header id="hud-top">
     <div class="brand">
       <span class="brand__tag">3D ROSTER · UNARMED SHOWCASE</span>
-      <span class="brand__title" id="brand-title">SPIDER-MAN (TOM HOLLAND) · PROMPT 2</span>
+      <span class="brand__title" id="brand-title">SPIDER-MAN (ANDREW GARFIELD) · PROMPT 3</span>
     </div>
     <div class="chips">
       <span class="chip" id="chip-mode">THIRD_PERSON_FRONT</span>
@@ -78,11 +78,18 @@
         <div class="row row--compact">
           <label class="label" for="sel-hero">Hero</label>
           <select id="sel-hero">
+            <option value="spiderman_andrew">Spider-Man / Andrew Garfield (Prompt 3)</option>
             <option value="spiderman">Spider-Man / Tom Holland (Prompt 2)</option>
             <option value="doom">Doctor Doom (Prompt 1)</option>
             <option value="mannequin">Foundation Mannequin (Prompt 0)</option>
           </select>
         </div>
+      </section>
+
+      <section id="sec-compare" style="display:none">
+        <h3>Silhouette Comparison</h3>
+        <label class="check"><input type="checkbox" id="chk-compare" /> Side-by-side silhouette vs Tom Holland (stand them together)</label>
+        <div class="readout" id="compare-readout">Andrew 1.79 m (7.8 H) · Tom 1.73 m (7.5 H) · Δ +0.06 m</div>
       </section>
 
       <section>

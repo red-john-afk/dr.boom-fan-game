@@ -96,6 +96,7 @@ uniform float uSkinMode;
 uniform float uBoost;
 uniform float uTime;
 uniform float uRimGain;
+uniform float uClearcoat;
 
 varying vec3 vWorldPos;
 varying vec3 vWorldNormal;
@@ -157,6 +158,13 @@ void main() {
   float shininess = mix(220.0, 8.0, roughness * roughness);
   float specDirect = pow(NoH, shininess) * (shininess + 8.0) * 0.012;
   spec += uKeyColor * F * specDirect * max(ndl, 0.0) * uSpecGain * (1.0 - roughness * 0.6);
+
+  // Optional clearcoat: crisp dielectric IBL sheen over any surface (0 by default = no change).
+  if (uClearcoat > 0.001) {
+    vec3 envC = sampleEnv(R, 0.06);
+    float Fc = 0.04 + 0.96 * pow(1.0 - NoV, 5.0);
+    spec += envC * Fc * uClearcoat * (0.35 + 0.65 * uSpecGain);
+  }
 
   // Emissive mask (MAER.B).
   vec3 emissive = uEmissiveColor * emissiveMask * uEmissiveGain * (0.55 + 0.45 * albedo);
