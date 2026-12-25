@@ -185,9 +185,16 @@ varying vec3 vWorldPos;
 varying vec3 vWorldNormal;
 varying vec2 vUv;
 void main() {
-  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vec4 lp = vec4(position, 1.0);
+  vec3 ln = normal;
+  #ifdef USE_INSTANCING
+    // InstancedMesh support for street furniture / fence frames / lamp posts (instanceMatrix is injected by three).
+    lp = instanceMatrix * lp;
+    ln = mat3(instanceMatrix) * ln;
+  #endif
+  vec4 wp = modelMatrix * lp;
   vWorldPos = wp.xyz;
-  vWorldNormal = normalize(mat3(modelMatrix) * normal);
+  vWorldNormal = normalize(mat3(modelMatrix) * ln);
   vUv = uv * uUvScale;
   gl_Position = projectionMatrix * viewMatrix * wp;
 }
@@ -245,9 +252,21 @@ void main() {
   float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 4.0);
   color += env * fres * uSpecGain * 0.25;
 
+  // Subtle Ben-Day halftone dots in deep recessed shadows only (comic-noir ink), never on lit heroes.
+  vec2 bdP = gl_FragCoord.xy * 0.85;
+  float bdDot = smoothstep(0.30, 0.96, 0.5 + 0.5 * cos(bdP.x) * cos(bdP.y));
+  float bdShadow = 1.0 - smoothstep(0.035, 0.26, dot(color, vec3(0.3333)));
+  color *= 1.0 - 0.15 * bdDot * bdShadow;
+
   gl_FragColor = vec4(srgbEncode(color * uExposure), uOpacity);
 }
 `;
+
+// Alpha-tested variant of the environment shader (chain-link fences, debris quads): same lighting math,
+// discards texels whose albedo alpha is below uAlphaTest (alphaTest 0.5). Built from ENV_FRAG, zero copy-paste.
+export const ENV_ALPHA_FRAG = ENV_FRAG
+  .replace('uniform vec2 uUvScale;\n\nvarying vec3 vWorldPos;', 'uniform vec2 uUvScale;\nuniform float uAlphaTest;\n\nvarying vec3 vWorldPos;')
+  .replace('  gl_FragColor = vec4(srgbEncode(color * uExposure), uOpacity);', '  if (texture2D(uAlbedo, vUv).a < uAlphaTest) discard;\n  gl_FragColor = vec4(srgbEncode(color * uExposure), uOpacity);');
 
 // ---------------------------------------------------------------------------
 // VFX bucket: unlit additive / emissive sockets and markers.

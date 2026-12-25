@@ -256,16 +256,19 @@ export function createCameraRig(opts = {}) {
       state.aimRay.camOrigin.copy(worldCamera.position);
       state.aimRay.fromBoom = false;
     } else {
-      // FREE_CAM orbit around the character (focusY lets previews frame the mask up close)
+      // FREE_CAM orbit around the character (focusY lets previews frame the mask up close).
+      // Solid building volumes clamp the orbit distance so free cam never sits inside a wall.
       const o = state.orbit;
       const cp = Math.cos(o.pitch), sp = Math.sin(o.pitch);
       const focusY = o.focusY || H * 0.56;
-      worldCamera.position.set(
-        input.position.x + Math.sin(o.yaw) * cp * o.dist,
-        input.position.y + focusY + sp * o.dist,
-        input.position.z + Math.cos(o.yaw) * cp * o.dist,
-      );
       _target.set(input.position.x, input.position.y + focusY, input.position.z);
+      _dir.set(Math.sin(o.yaw) * cp, sp, Math.cos(o.yaw) * cp);
+      let dist = o.dist;
+      const hit = raycastSolid(_target, _dir, dist, colliders);
+      if (hit && !hit.inside) dist = Math.max(SPRING_ARM.minLength, hit.t - SPRING_ARM.wallMargin);
+      else if (hit && hit.inside) dist = SPRING_ARM.minLength;
+      state.orbitDist = dist;
+      worldCamera.position.copy(_target).addScaledVector(_dir, dist);
       worldCamera.lookAt(_target);
       worldCamera.updateMatrixWorld(true);
       state.aimRay.origin.copy(eye);
@@ -291,6 +294,12 @@ export function createCameraRig(opts = {}) {
     worldCamera,
     viewmodelCamera,
     colliders,
+    setColliders(list) {
+      // mutate the shared array in place so every closure (spring arm, forced-1P, free cam) sees the swap
+      const next = list || [];
+      colliders.length = 0;
+      for (const c of next) colliders.push(c);
+    },
     update,
     setAspect,
     setMode,

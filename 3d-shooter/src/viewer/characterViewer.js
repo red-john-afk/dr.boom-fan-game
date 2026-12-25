@@ -16,6 +16,7 @@ import { createAbilityState, ABILITIES } from '../core/abilityState.js';
 import { createAnimGraph } from '../core/animGraph.js';
 import { createCameraRig } from '../core/cameraRig.js';
 import { createOcclusionTester, boxCollider } from '../core/occlusion.js';
+import { createMidtownArena, sampleStepHeight } from '../core/arena.js';
 import { createFoundationMannequin } from '../character/foundationMannequin.js';
 import { createDoctorDoom } from '../character/doom.js';
 import { createSpiderManTom } from '../character/spiderman_tom.js';
@@ -51,6 +52,11 @@ export function startViewer() {
   renderer.setClearColor(0x0e1219, 1);
 
   const worldScene = new THREE.Scene();
+  // Prompt 0 showcase rigs (turntable floor, pillar, wall, glass, backdrop, ramp) live in their own group so the
+  // Midtown arena can be toggled on/off from the Environment select without deleting the test rigs.
+  const showcaseGroup = new THREE.Group();
+  showcaseGroup.name = 'ShowcaseTest';
+  worldScene.add(showcaseGroup);
   const vmScene = new THREE.Scene();
   const worldCamera = new THREE.PerspectiveCamera(52, 1, 0.05, 90);
   const vmCamera = new THREE.PerspectiveCamera(VIEWMODEL.fovDefault, 1, VIEWMODEL.near, VIEWMODEL.far);
@@ -62,7 +68,7 @@ export function startViewer() {
   const floorMat = createEnvironmentMaterial({ surface: 'matteCloth', albedoTex: getFloorTexture(), tint: [0.72, 0.75, 0.82], uvScale: [2, 2], saturation: 0.62, contrast: 0.86 });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(26, 26), floorMat);
   floor.rotation.x = -Math.PI / 2;
-  worldScene.add(floor);
+  showcaseGroup.add(floor);
 
   const envSolidMat = createEnvironmentMaterial({ surface: 'panelSuit', tint: [0.20, 0.22, 0.27], uvScale: [1.5, 1.5], saturation: 0.5, contrast: 0.82 });
   const envDarkMat = createEnvironmentMaterial({ surface: 'brushedSteel', tint: [0.13, 0.15, 0.18], uvScale: [1.2, 1.2], saturation: 0.45, contrast: 0.8 });
@@ -73,7 +79,7 @@ export function startViewer() {
     const m = new THREE.Mesh(geometry, material);
     m.position.set(position[0], position[1], position[2]);
     if (rotation) m.rotation.set(rotation[0], rotation[1], rotation[2]);
-    worldScene.add(m);
+    showcaseGroup.add(m);
     return m;
   }
   // Solid pillar (spring-arm + occlusion test)
@@ -96,6 +102,11 @@ export function startViewer() {
     ...solidColliders,
     boxCollider(0.0, 1.25, -4.4, 2.2, 2.5, 0.05, 'glass', true),
   ];
+  // Shared collider list consumed by the camera spring arm, occlusion tester and movement physics.
+  // Swapped IN PLACE on environment toggle so every holder keeps the same array reference.
+  const activeColliders = [];
+  const SHOWCASE_BOUNDS = { minX: -ARENA_LIMIT, maxX: ARENA_LIMIT, minZ: -ARENA_LIMIT, maxZ: ARENA_LIMIT };
+  const SHOWCASE_STEP = 0.02;
 
   // Toggleable ramp / plateau (tests slope height clamping + two-bone foot IK on uneven ground)
   const rampGroup = new THREE.Group();
@@ -109,7 +120,7 @@ export function startViewer() {
   const plateau = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.45, 1.6), rampMat);
   plateau.position.set(4.6, 0.225, 1.4);
   rampGroup.add(plateau);
-  worldScene.add(rampGroup);
+  showcaseGroup.add(rampGroup);
 
   // ---------------------------------------------------------------------------
   // Character (registered hero through the shared build contract) — unarmed
@@ -178,6 +189,7 @@ export function startViewer() {
   // Showcase state
   // ---------------------------------------------------------------------------
   const V = {
+    environment: 'midtown', // 'midtown' (3D NYC arena) | 'showcase' (Prompt 0 test rigs)
     turntable: true,
     turntableSpeed: 0.62,
     spin: 0,
@@ -206,7 +218,11 @@ export function startViewer() {
 
   const presetRef = { current: 'cs2' };
 
+  // Midtown arena (created lazily when the environment is active; disposed on toggle away).
+  let arena = null;
+
   function groundHeightAt(x, z) {
+    if (V.environment === 'midtown' && arena) return sampleStepHeight(arena.stepSurfaces, x, z);
     if (!V.ramp) return 0;
     if (z > 0.6 && z < 2.2) {
       if (x >= 2.0 && x < 4.0) return (x - 2.0) * 0.225;
@@ -240,35 +256,47 @@ export function startViewer() {
   const cameraRig = createCameraRig({
     worldCamera,
     viewmodelCamera: vmCamera,
-    colliders: solidColliders,
+    colliders: activeColliders,
     height: rig.height,
     mode: CAMERA_STATE.THIRD_PERSON_FRONT,
   });
 
-  const occlusionTester = createOcclusionTester({ colliders: solidColliders });
+  const occlusionTester = createOcclusionTester({ colliders: activeColliders });
+
+  // ---------------------------------------------------------------------------
+  // Environment + playable-world wiring (bounds / solid colliders -> movement, camera, occlusion)
+  // ---------------------------------------------------------------------------
+  function setActiveWorld(bounds, colliders, stepHeight) {
+    activeColliders.length = 0;
+    for (const c of colliders) activeColliders.push(c);
+    sim.setWorld({ bounds, colliders: activeColliders, stepHeight, capsuleRadius: 0.30 });
+  }
+
+  function applyEnvironment(name) {
+    const next = name === 'showcase' ? 'showcase' : 'midtown';
+    V.environment = next;
+    if (next === 'midtown') {
+      showcaseGroup.visible = false;
+      if (!arena) arena = createMidtownArena({ scene: worldScene });
+      arena.group.visible = true;
+      setActiveWorld(arena.bounds, arena.solidColliders, 0.20);
+      applyLighting('night');
+    } else {
+      if (arena) { arena.dispose(); arena = null; }
+      showcaseGroup.visible = true;
+      setActiveWorld(SHOWCASE_BOUNDS, allColliders, SHOWCASE_STEP);
+      applyLighting('studio');
+    }
+    // Clamp the capsule into the new playable rectangle and drop it onto the new ground height.
+    sim.resolveWorld();
+    sim.state.pos.y = groundHeightAt(sim.state.pos.x, sim.state.pos.z);
+    sim.state.vel.set(0, 0, 0);
+    syncUI();
+  }
 
   // ---------------------------------------------------------------------------
   // Movement helpers
   // ---------------------------------------------------------------------------
-  function resolveArena(pos) {
-    pos.x = clamp(pos.x, -ARENA_LIMIT, ARENA_LIMIT);
-    pos.z = clamp(pos.z, -ARENA_LIMIT, ARENA_LIMIT);
-    const r = 0.30;
-    for (const c of solidColliders) {
-      const b = c.box;
-      if (pos.y > b.max.y - 0.02) continue;
-      if (pos.x > b.min.x - r && pos.x < b.max.x + r && pos.z > b.min.z - r && pos.z < b.max.z + r) {
-        const dl = Math.abs(pos.x - (b.min.x - r)), dr = Math.abs((b.max.x + r) - pos.x);
-        const dn = Math.abs(pos.z - (b.min.z - r)), df = Math.abs((b.max.z + r) - pos.z);
-        const m = Math.min(dl, dr, dn, df);
-        if (m === dl) pos.x = b.min.x - r;
-        else if (m === dr) pos.x = b.max.x + r;
-        else if (m === dn) pos.z = b.min.z - r;
-        else pos.z = b.max.z + r;
-      }
-    }
-  }
-
   function setPreset(key) {
     if (!MOVEMENT_PRESETS[key]) return;
     presetRef.current = key;
@@ -289,6 +317,7 @@ export function startViewer() {
     const env = setLightingPreset(name);
     const p = env.preset;
     renderer.setClearColor(new THREE.Color(p.background), 1);
+    if (arena) arena.setLightingPreset(name);
     syncUI();
   }
   function applyProfile(name) {
@@ -460,6 +489,7 @@ export function startViewer() {
         window.location.href = u.toString();
       });
     }
+    on('sel-env', 'change', (e) => applyEnvironment(e.target.value));
     on('sel-lighting', 'change', (e) => applyLighting(e.target.value));
     on('sel-profile', 'change', (e) => applyProfile(e.target.value));
     on('sel-faction', 'change', (e) => applyFaction(e.target.value));
@@ -512,7 +542,7 @@ export function startViewer() {
       'val-vmfov', 'val-vmx', 'val-vmy', 'val-vmz',
       'hud-hero', 'hud-action', 'hud-posture', 'hud-cam', 'hud-msg',
       'stat-speed', 'stat-tag', 'stat-subticks', 'stat-pos', 'stat-ground',
-      'btn-cam-cycle', 'btn-turntable', 'chk-turntable', 'sel-lighting', 'sel-profile', 'sel-faction', 'chk-boost', 'chk-sockets', 'chk-hitgroups',
+      'btn-cam-cycle', 'btn-turntable', 'chk-turntable', 'sel-env', 'sel-lighting', 'sel-profile', 'sel-faction', 'chk-boost', 'chk-sockets', 'chk-hitgroups',
       'rng-vmfov', 'rng-vmx', 'rng-vmy', 'rng-vmz', 'sel-preset', 'chk-ramp', 'chk-aimray',
       'rng-squint', 'val-squint', 'sec-squint',
       'error-banner', 'panel', 'panel-toggle', 'left-controls', 'left-toggle', 'brand-title',
@@ -551,6 +581,7 @@ export function startViewer() {
     if (ui['btn-guard']) ui['btn-guard'].classList.toggle('is-on', ability.state.guard.held);
     if (ui['btn-crouch']) ui['btn-crouch'].classList.toggle('is-on', !!(V.keys.crouch || V.crouchToggle));
     setChk('chk-turntable', V.turntable);
+    setVal('sel-env', V.environment);
     setVal('sel-lighting', V.lighting);
     setVal('sel-profile', V.profile);
     setVal('sel-faction', V.friendFoe);
@@ -671,7 +702,7 @@ export function startViewer() {
     }
     V.prevMoving = moving; V.prevCrouch = crouchHeld;
     sim.advance(dt);
-    if (!ragdolled) resolveArena(sim.state.pos);
+    if (!ragdolled && arena) arena.update(dt);
 
     // 2. Unarmed ability state update
     if (!ragdolled) ability.update(dt);
@@ -777,12 +808,12 @@ export function startViewer() {
   cacheUI();
   bindUI();
   resize();
-  applyLighting('studio');
   applyProfile('menu_showcase');
   applyFaction('enemy');
   applySockets(false);
   applyHitgroups(false);
   setRamp(false);
+  applyEnvironment('midtown');
   syncUI();
 
   // Debug / test API (used by automated checks and future hero registration)
@@ -811,6 +842,8 @@ export function startViewer() {
     setSockets(on) { applySockets(on); },
     setHitgroups(on) { applyHitgroups(on); },
     setRamp(on) { setRamp(on); },
+    setEnvironment(name) { applyEnvironment(name); },
+    get arena() { return arena; },
     doAbility,
     triggerAbility(key) { return ability.trigger(key); },
     toggleRagdoll,
@@ -831,6 +864,8 @@ export function startViewer() {
         armCurrent: cameraRig.state.armCurrent,
         shoulder: cameraRig.state.shoulder,
         turntable: V.turntable,
+        environment: V.environment,
+        arena: arena ? { bounds: arena.bounds, solids: arena.solidColliders.length, passThrough: arena.passThroughMeshes.length, steps: arena.stepSurfaces.length } : null,
         lighting: V.lighting,
         profile: V.profile,
         friendFoe: V.friendFoe,

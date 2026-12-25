@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { getSurfaceSet, getLUTs } from './textures.js';
 import { getEnvironment, prebakeEnvironments } from './ibl.js';
 import {
-  CHARACTER_VERT, CHARACTER_FRAG, ENV_VERT, ENV_FRAG, VFX_VERT, VFX_FRAG, RIM_VERT, RIM_FRAG,
+  CHARACTER_VERT, CHARACTER_FRAG, ENV_VERT, ENV_FRAG, ENV_ALPHA_FRAG, VFX_VERT, VFX_FRAG, RIM_VERT, RIM_FRAG,
 } from './shaders.js';
 import { PROFILES, LIGHTING_PRESETS, RIM_PRESETS } from './config.js';
 
@@ -100,6 +100,13 @@ export function setLightingPreset(name) {
   return env;
 }
 
+// Drop a material from the lighting/profile registry (used by arena.dispose() when switching environments).
+// Shared surface textures / LUTs stay cached; only the material entry is released.
+export function unregisterMaterial(material) {
+  const i = registry.indexOf(material);
+  if (i >= 0) registry.splice(i, 1);
+}
+
 export function getLightingState() { return lighting; }
 
 export function tickMaterials(timeSeconds) {
@@ -164,11 +171,13 @@ export function createEnvironmentMaterial(opts = {}) {
   const lut = getLUTs();
   const tint = opts.tint || [1, 1, 1];
   const env = lighting.env || getEnvironment(lighting.preset);
+  const alphaTest = opts.alphaTest ?? 0;
   const mat = new THREE.ShaderMaterial({
     vertexShader: ENV_VERT,
-    fragmentShader: ENV_FRAG,
+    fragmentShader: alphaTest > 0 ? ENV_ALPHA_FRAG : ENV_FRAG,
     uniforms: {
       ...envUniforms(),
+      uAlphaTest: { value: alphaTest },
       uAlbedo: { value: opts.albedoTex || surface.albedo },
       uMaer: { value: surface.maer },
       uNormal: { value: surface.normal },
@@ -192,6 +201,7 @@ export function createEnvironmentMaterial(opts = {}) {
     ...stencilDefaults(),
   });
   mat.stencilWrite = false;
+  if (alphaTest > 0) mat.alphaToCoverage = false;
   register(mat, 'environment');
   profileUniforms(mat, 'environment', 'default');
   if (opts.tintFixed) {

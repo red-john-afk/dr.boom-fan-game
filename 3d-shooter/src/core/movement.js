@@ -21,6 +21,13 @@ export function createMovementSim(opts = {}) {
   const height = opts.height || CAPSULE.refHeight;
   const crouchRatio = CAPSULE.crouchRatio;
   const groundHeightAt = opts.groundHeightAt || (() => 0);
+  // Playable-area constraints (set by the viewer per environment): inner rectangle + solid colliders.
+  const world = {
+    bounds: opts.bounds || null,            // { minX, maxX, minZ, maxZ }
+    colliders: opts.colliders || [],        // [{ box: THREE.Box3, name, passThrough }]
+    radius: opts.capsuleRadius ?? 0.30,
+    stepHeight: opts.stepHeight ?? 0.20,    // curb auto-step height (sidewalk = 0.15 m)
+  };
 
   const state = {
     pos: new THREE.Vector3(opts.position?.x || 0, 0, opts.position?.z || 0), // feet / ground contact point
@@ -205,6 +212,37 @@ export function createMovementSim(opts = {}) {
       if (state.pos.y - gh > 0.06) state.onGround = false;
       else { state.pos.y = gh; }
     }
+
+    resolveWorld();
+  }
+
+  // Constrain the capsule to the playable inner rectangle and push out of solid colliders.
+  // Low obstacles at or below the step height (curbs, sidewalk tiers) never block the capsule.
+  function resolveWorld() {
+    const p = state.pos, r = world.radius;
+    const b = world.bounds;
+    if (b) {
+      if (p.x < b.minX + r) { p.x = b.minX + r; if (state.vel.x < 0) state.vel.x = 0; }
+      if (p.x > b.maxX - r) { p.x = b.maxX - r; if (state.vel.x > 0) state.vel.x = 0; }
+      if (p.z < b.minZ + r) { p.z = b.minZ + r; if (state.vel.z < 0) state.vel.z = 0; }
+      if (p.z > b.maxZ - r) { p.z = b.maxZ - r; if (state.vel.z > 0) state.vel.z = 0; }
+    }
+    const cols = world.colliders;
+    for (let i = 0; i < cols.length; i++) {
+      const c = cols[i];
+      if (!c || c.passThrough || !c.box) continue;
+      const bx = c.box;
+      if (p.y >= bx.max.y - world.stepHeight) continue;      // above it: no block
+      if (p.y + height <= bx.min.y) continue;                // below it: no block
+      const dl = p.x - (bx.min.x - r), dr = (bx.max.x + r) - p.x;
+      const dn = p.z - (bx.min.z - r), df = (bx.max.z + r) - p.z;
+      if (dl <= 0 || dr <= 0 || dn <= 0 || df <= 0) continue;
+      const m = Math.min(dl, dr, dn, df);
+      if (m === dl) { p.x = bx.min.x - r; if (state.vel.x > 0) state.vel.x = 0; }
+      else if (m === dr) { p.x = bx.max.x + r; if (state.vel.x < 0) state.vel.x = 0; }
+      else if (m === dn) { p.z = bx.min.z - r; if (state.vel.z > 0) state.vel.z = 0; }
+      else { p.z = bx.max.z + r; if (state.vel.z < 0) state.vel.z = 0; }
+    }
   }
 
   function processTick() {
@@ -277,6 +315,14 @@ export function createMovementSim(opts = {}) {
     get fixedDt() { return fixedDt; },
     get tickHz() { return tickHz; },
     setPreset,
+    setWorld({ bounds, colliders, stepHeight, capsuleRadius } = {}) {
+      if (bounds !== undefined) world.bounds = bounds;
+      if (colliders !== undefined) world.colliders = colliders || [];
+      if (stepHeight !== undefined) world.stepHeight = stepHeight;
+      if (capsuleRadius !== undefined) world.radius = capsuleRadius;
+    },
+    resolveWorld,
+    get world() { return world; },
     setInput,
     queueMove,
     queueJump,
