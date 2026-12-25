@@ -52,4 +52,4 @@ export const F5_CYCLE = Object.freeze([
 ]);
 
 export const FIXED_HZ = 128; // fixed simulation tick (>= 64 Hz required)
-export const SHADER_BUCKETS = Object.freeze(['character', 'weapon', 'environment', 'vfx']);
+export const SHADER_BUCKETS = Object.freeze(['character', 'environment', 'vfx']);

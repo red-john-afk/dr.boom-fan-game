@@ -14,9 +14,8 @@ export const VIEWMODEL = Object.freeze({
   metersPerX: 0.055,
   metersPerY: 0.05,
   metersPerZ: 0.04,
-  depthRange: Object.freeze([0.0, 0.1]), // 1P viewmodel pass depth compression inside [0.0, 0.1]
-  swapLockMs: 450, // hand-swap re-equip lock
-  idleSwayBob: 0.0, // zero idle sway / bob in 1P viewmodel
+  depthRange: Object.freeze([0.0, 0.1]), // 1P hands / gauntlets pass depth compression inside [0.0, 0.1]
+  idleSwayBob: 0.0, // zero idle sway / bob in the 1P hands pass
   near: 0.02,
   far: 2.0,
 });
@@ -34,22 +33,20 @@ export const SHOULDER = Object.freeze({ left: -0.45, center: 0.0, right: 0.45, u
 export const AIM = Object.freeze({
   minPitchDeg: -89,
   maxPitchDeg: 89,
-  convergenceDistance: 30.0, // parallax aim target distance from the boom camera (metres)
+  convergenceDistance: 30.0, // parallax aim (eye pivot) target distance from the boom camera (metres)
 });
 
 // ---------------------------------------------------------------------------
-// 4 isolated shader categories, each with its own tuning profiles.
+// Isolated shader categories, each with its own tuning profiles.
+// r188 note: this pipeline uses its own HDR IBL shader stack instead of THREE.AmbientLight /
+// HemisphereLight / MeshStandardMaterial. The IBL panorama is the only fill source, so fill
+// intensities in LIGHTING_PRESETS are kept low and AO stays baked in MAER.G (<= 1.0).
 // ---------------------------------------------------------------------------
 export const PROFILES = Object.freeze({
   character: Object.freeze({
     '1P_viewmodel': Object.freeze({ diffuseGain: 0.96, specGain: 0.90, rimGain: 0.0, exposure: 1.02, normalScale: 0.75 }),
     '3P_worldmodel': Object.freeze({ diffuseGain: 1.0, specGain: 1.0, rimGain: 1.0, exposure: 1.0, normalScale: 1.0 }),
     'menu_showcase': Object.freeze({ diffuseGain: 0.98, specGain: 1.16, rimGain: 0.65, exposure: 1.0, normalScale: 1.0 }),
-  }),
-  weapon: Object.freeze({
-    '1P_viewmodel': Object.freeze({ diffuseGain: 0.95, specGain: 1.0, rimGain: 0.0, exposure: 1.02, normalScale: 0.8 }),
-    '3P_worldmodel': Object.freeze({ diffuseGain: 1.0, specGain: 1.06, rimGain: 1.0, exposure: 1.0, normalScale: 1.0 }),
-    'menu_showcase': Object.freeze({ diffuseGain: 1.04, specGain: 1.16, rimGain: 0.65, exposure: 1.02, normalScale: 1.0 }),
   }),
   environment: Object.freeze({
     default: Object.freeze({ diffuseGain: 0.62, specGain: 0.22, rimGain: 0.0, exposure: 0.94, normalScale: 0.6 }),
@@ -117,10 +114,10 @@ export const LIGHTING_PRESETS = Object.freeze({
     keyDir: [0.45, 0.78, 0.55],
     keyColor: [0.90, 0.91, 0.95],
     sunDir: [0.45, 0.80, 0.50], sunColor: [1.0, 0.90, 0.76], sunSharp: 150, sunIntensity: 18,
-    fillDir: [-0.62, 0.35, -0.35], fillColor: [0.42, 0.60, 0.95], fillSharp: 4, fillIntensity: 1.1,
+    fillDir: [-0.62, 0.35, -0.35], fillColor: [0.42, 0.60, 0.95], fillSharp: 4, fillIntensity: 0.42,
     rimDir: [-0.30, 0.55, -0.80], rimColor: [1.0, 0.82, 0.62], rimSharp: 24, rimIntensity: 4.5,
-    zenith: [0.24, 0.34, 0.54], horizon: [0.62, 0.60, 0.58], groundCol: [0.085, 0.095, 0.125], skyGain: 0.52,
-    floor: { tint: [0.80, 0.84, 0.92], ambient: [0.20, 0.23, 0.30] },
+    zenith: [0.24, 0.34, 0.54], horizon: [0.62, 0.60, 0.58], groundCol: [0.085, 0.095, 0.125], skyGain: 0.38,
+    floor: { tint: [0.80, 0.84, 0.92], ambient: [0.15, 0.17, 0.23] },
   }),
   noon: Object.freeze({
     label: 'Hard Noon',
@@ -128,10 +125,10 @@ export const LIGHTING_PRESETS = Object.freeze({
     keyDir: [0.25, 0.92, 0.30],
     keyColor: [1.06, 1.02, 0.94],
     sunDir: [0.25, 0.94, 0.28], sunColor: [1.0, 0.95, 0.84], sunSharp: 220, sunIntensity: 26,
-    fillDir: [-0.55, 0.45, 0.35], fillColor: [0.55, 0.70, 0.95], fillSharp: 5, fillIntensity: 1.3,
-    rimDir: [0.2, 0.35, -0.9], rimColor: [0.85, 0.92, 1.0], rimSharp: 18, rimIntensity: 3.0,
-    zenith: [0.30, 0.48, 0.78], horizon: [0.74, 0.80, 0.86], groundCol: [0.11, 0.12, 0.14], skyGain: 1.0,
-    floor: { tint: [0.86, 0.86, 0.84], ambient: [0.26, 0.28, 0.31] },
+    fillDir: [-0.55, 0.45, 0.35], fillColor: [0.55, 0.70, 0.95], fillSharp: 5, fillIntensity: 0.46,
+    rimDir: [0.2, 0.35, -0.9], rimColor: [0.85, 0.92, 1.0], rimSharp: 18, rimIntensity: 2.4,
+    zenith: [0.30, 0.48, 0.78], horizon: [0.74, 0.80, 0.86], groundCol: [0.11, 0.12, 0.14], skyGain: 0.56,
+    floor: { tint: [0.86, 0.86, 0.84], ambient: [0.19, 0.21, 0.24] },
   }),
   dusk: Object.freeze({
     label: 'Dusk Rim',
@@ -139,10 +136,10 @@ export const LIGHTING_PRESETS = Object.freeze({
     keyDir: [0.78, 0.38, 0.42],
     keyColor: [1.08, 0.78, 0.58],
     sunDir: [0.80, 0.34, 0.40], sunColor: [1.0, 0.56, 0.26], sunSharp: 90, sunIntensity: 22,
-    fillDir: [-0.55, 0.40, 0.30], fillColor: [0.55, 0.32, 0.72], fillSharp: 4, fillIntensity: 1.2,
+    fillDir: [-0.55, 0.40, 0.30], fillColor: [0.55, 0.32, 0.72], fillSharp: 4, fillIntensity: 0.45,
     rimDir: [-0.55, 0.42, -0.72], rimColor: [0.95, 0.52, 0.85], rimSharp: 20, rimIntensity: 5.0,
-    zenith: [0.18, 0.14, 0.36], horizon: [0.76, 0.38, 0.30], groundCol: [0.09, 0.07, 0.10], skyGain: 0.78,
-    floor: { tint: [0.84, 0.76, 0.76], ambient: [0.24, 0.17, 0.19] },
+    zenith: [0.18, 0.14, 0.36], horizon: [0.76, 0.38, 0.30], groundCol: [0.09, 0.07, 0.10], skyGain: 0.58,
+    floor: { tint: [0.84, 0.76, 0.76], ambient: [0.18, 0.13, 0.15] },
   }),
   night: Object.freeze({
     label: 'Cold Night',
@@ -150,22 +147,22 @@ export const LIGHTING_PRESETS = Object.freeze({
     keyDir: [-0.40, 0.72, 0.55],
     keyColor: [0.66, 0.80, 1.02],
     sunDir: [-0.42, 0.74, 0.52], sunColor: [0.62, 0.78, 1.0], sunSharp: 120, sunIntensity: 14,
-    fillDir: [0.60, 0.25, 0.35], fillColor: [0.22, 0.38, 0.52], fillSharp: 4, fillIntensity: 0.9,
+    fillDir: [0.60, 0.25, 0.35], fillColor: [0.22, 0.38, 0.52], fillSharp: 4, fillIntensity: 0.34,
     rimDir: [0.45, 0.40, -0.80], rimColor: [0.36, 0.74, 1.0], rimSharp: 26, rimIntensity: 4.2,
-    zenith: [0.08, 0.14, 0.30], horizon: [0.22, 0.30, 0.42], groundCol: [0.04, 0.05, 0.08], skyGain: 0.72,
-    floor: { tint: [0.72, 0.80, 0.92], ambient: [0.14, 0.18, 0.26] },
+    zenith: [0.08, 0.14, 0.30], horizon: [0.22, 0.30, 0.42], groundCol: [0.04, 0.05, 0.08], skyGain: 0.46,
+    floor: { tint: [0.72, 0.80, 0.92], ambient: [0.10, 0.13, 0.19] },
   }),
 });
 
 // ---------------------------------------------------------------------------
-// Movement / ballistics presets.
+// Movement presets (unarmed locomotion only: no weapon-speed classes, no recoil).
 // ---------------------------------------------------------------------------
 export const MOVEMENT_PRESETS = Object.freeze({
   cs2: Object.freeze({
     key: 'cs2',
-    label: 'CS2 Momentum',
+    label: 'Slide Momentum',
     tickHz: 128,
-    runSpeeds: Object.freeze({ none: 6.35, knife: 6.35, rifle: 5.46, pistol: 6.10, heavy: 5.21 }),
+    runSpeed: 6.35,
     crouchSpeedScale: 0.34,
     sv_accelerate: 5.5, // friction slide, counter-strafe required
     sv_friction: 5.2,
@@ -174,26 +171,24 @@ export const MOVEMENT_PRESETS = Object.freeze({
     airWishSpeedCap: 0.76,
     gravity: 16.0,
     jumpSpeed: 5.0,
-    recoilResetMs: 200,
-    tagging: Object.freeze({ model: 'power', directImpair: 0.52, wallbangImpair: 0.30, rampMs: 0, decayMs: 180 }),
+    tagging: Object.freeze({ model: 'power', directImpair: 0.52, heavyImpair: 0.30, rampMs: 0, decayMs: 180 }),
   }),
-  valorant: Object.freeze({
-    key: 'valorant',
-    label: 'Valorant Snappy',
+  snappy: Object.freeze({
+    key: 'snappy',
+    label: 'Snappy Accel',
     tickHz: 128,
-    runSpeeds: Object.freeze({ none: 6.75, knife: 6.75, rifle: 6.75, pistol: 6.75, heavy: 6.75 }),
+    runSpeed: 6.75,
     crouchSpeedScale: 0.34,
     accelTauMs: 38, // near-instant start
     stopTauMs: 32, // near-instant stop
     airControlScale: 0.35,
     gravity: 16.0,
     jumpSpeed: 4.6,
-    recoilResetMs: 375,
-    // 70% direct / 25% wallbang, ramped tagging curve (speed retained).
-    tagging: Object.freeze({ model: 'valorant', directRetain: 0.70, wallbangRetain: 0.75, wallbangSlow: 0.25, rampMs: 140, decayMs: 220 }),
+    // 70% direct / 75% heavy slow, ramped tagging curve (speed retained).
+    tagging: Object.freeze({ model: 'snappy', directRetain: 0.70, heavyRetain: 0.75, heavySlow: 0.25, rampMs: 140, decayMs: 220 }),
   }),
 });
 
-export const TAGGING_NOTE = 'speed multiplier retained after a tag; 1.0 = untagged';
+export const TAGGING_NOTE = 'speed multiplier retained after an impact tag; 1.0 = untagged';
 
 export const STATS_TIMEOUT_NOTE = 'Math.min(dt, 0.05) every frame';

@@ -1,12 +1,12 @@
 // 3d-shooter/src/core/materials.js
-// 4 isolated shader categories + stencil-gated Fresnel rim material.
+// Isolated shader categories (character / environment / vfx) + stencil-gated Fresnel rim material.
 // Every material is registered so lighting presets and tuning profiles update uniforms in one place.
 
 import * as THREE from 'three';
 import { getSurfaceSet, getLUTs } from './textures.js';
 import { getEnvironment, prebakeEnvironments } from './ibl.js';
 import {
-  CHARACTER_VERT, CHARACTER_FRAG, WEAPON_FRAG, ENV_VERT, ENV_FRAG, VFX_VERT, VFX_FRAG, RIM_VERT, RIM_FRAG,
+  CHARACTER_VERT, CHARACTER_FRAG, ENV_VERT, ENV_FRAG, VFX_VERT, VFX_FRAG, RIM_VERT, RIM_FRAG,
 } from './shaders.js';
 import { PROFILES, LIGHTING_PRESETS, RIM_PRESETS } from './config.js';
 
@@ -54,7 +54,7 @@ function profileUniforms(material, bucket, profileName) {
     if (material.uniforms[u]) material.uniforms[u].value = prof[key];
   }
   // Per-material gain multipliers (e.g. darker brushed steel that still keeps sharp glints).
-  if (bucket === 'character' || bucket === 'weapon') {
+  if (bucket === 'character') {
     if (material.userData.specMul) material.uniforms.uSpecGain.value *= material.userData.specMul;
     if (material.userData.diffuseMul) material.uniforms.uDiffuseGain.value *= material.userData.diffuseMul;
     if (material.userData.normalMul !== undefined) material.uniforms.uNormalScale.value *= material.userData.normalMul;
@@ -63,13 +63,13 @@ function profileUniforms(material, bucket, profileName) {
 
 export function applyProfile(material, profileName) {
   const bucket = material.userData.bucket;
-  if (bucket === 'character' || bucket === 'weapon') profileUniforms(material, bucket, profileName);
+  if (bucket === 'character') profileUniforms(material, bucket, profileName);
 }
 
 export function setBucketProfile(bucket, profileName, filter = null) {
   for (const m of registry) {
     if (m.userData.bucket !== bucket) continue;
-    if (bucket === 'character' || bucket === 'weapon') {
+    if (bucket === 'character') {
       if (filter && !filter(m)) continue;
       if (!PROFILES[bucket][profileName]) continue;
       profileUniforms(m, bucket, profileName);
@@ -153,53 +153,6 @@ export function createCharacterMaterial(opts = {}) {
   mat.userData.normalScale = opts.normalScale ?? 1;
   profileUniforms(mat, 'character', opts.profile || 'menu_showcase');
   mat.userData.surface = opts.surface || 'panelSuit';
-  return mat;
-}
-
-// ---------------------------------------------------------------------------
-// Weapon bucket material (isolated tuning, no skin / wax)
-// ---------------------------------------------------------------------------
-export function createWeaponMaterial(opts = {}) {
-  const surface = getSurfaceSet(opts.surface || 'brushedSteel');
-  const lut = getLUTs();
-  const tint = opts.tint || [0.7, 0.72, 0.76];
-  const mat = new THREE.ShaderMaterial({
-    vertexShader: CHARACTER_VERT,
-    fragmentShader: WEAPON_FRAG,
-    uniforms: {
-      ...envUniforms(),
-      uAlbedo: { value: surface.albedo },
-      uMaer: { value: surface.maer },
-      uNormal: { value: surface.normal },
-      uDiffuseLUT: { value: lut.diffuse },
-      uSkinLUT: { value: lut.skin },
-      uTint: { value: new THREE.Vector3(tint[0], tint[1], tint[2]) },
-      uKeyDir: { value: new THREE.Vector3(0, 1, 0) },
-      uKeyColor: { value: new THREE.Vector3(1, 1, 1) },
-      uEmissiveColor: { value: new THREE.Vector3(...(opts.emissiveColor || [1.0, 0.72, 0.3])) },
-      uEmissiveGain: { value: opts.emissiveGain ?? 0.0 },
-      uMetallicScale: { value: opts.metallicScale ?? 1.0 },
-      uRoughnessScale: { value: opts.roughnessScale ?? 1.0 },
-      uNormalScale: { value: opts.normalScale ?? 1.0 },
-      uSpecGain: { value: 1.0 },
-      uDiffuseGain: { value: 1.0 },
-      uRimGain: { value: 1.0 },
-      uExposure: { value: 1.0 },
-      uWaxGain: { value: 0.0 },
-      uSkinMode: { value: 0.0 },
-      uBoost: { value: 0.0 },
-      uTime: { value: 0.0 },
-      uUvScale: { value: new THREE.Vector2(opts.uvScale?.[0] ?? 1, opts.uvScale?.[1] ?? 1) },
-    },
-    side: opts.doubleSide ? THREE.DoubleSide : THREE.FrontSide,
-    ...stencilDefaults(),
-  });
-  register(mat, 'weapon');
-  if (opts.specMul) mat.userData.specMul = opts.specMul;
-  if (opts.diffuseMul) mat.userData.diffuseMul = opts.diffuseMul;
-  mat.userData.normalMul = opts.normalScale ?? 1;
-  mat.userData.normalScale = opts.normalScale ?? 1;
-  profileUniforms(mat, 'weapon', opts.profile || '3P_worldmodel');
   return mat;
 }
 

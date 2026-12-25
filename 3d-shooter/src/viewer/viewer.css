@@ -3,29 +3,7 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #06080c; color: #e7ecf4; font-family: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif; font-size: 12px; }
 #viewer-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; cursor: crosshair; }
 
-/* Screen-space overlays */
-#fx-dirt {
-  position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .18s ease;
-  background:
-    radial-gradient(ellipse at 12% 78%, rgba(60, 32, 14, .55), transparent 42%),
-    radial-gradient(ellipse at 88% 22%, rgba(40, 16, 10, .45), transparent 40%),
-    radial-gradient(ellipse at 50% 50%, transparent 46%, rgba(8, 5, 4, .55) 100%);
-  mix-blend-mode: multiply;
-}
-#fx-flash {
-  position: fixed; left: 50%; top: 50%; width: 140vmax; height: 140vmax; pointer-events: none; opacity: 0;
-  transform: translate(-50%, -50%); border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 252, 240, .98) 0%, rgba(255, 244, 214, .72) 22%, rgba(255, 236, 190, .18) 46%, transparent 66%);
-  transition: opacity .05s linear;
-}
-#reticle { position: fixed; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; opacity: 1; transition: opacity .12s; }
-#reticle::before, #reticle::after {
-  content: ""; position: absolute; background: rgba(255, 255, 255, .92); box-shadow: 0 0 0 1px rgba(0, 0, 0, .55);
-}
-#reticle::before { left: -10px; top: -1px; width: 20px; height: 2px; }
-#reticle::after { left: -1px; top: -10px; width: 2px; height: 20px; }
-.reticle__dot { position: absolute; left: -1.5px; top: -1.5px; width: 3px; height: 3px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .6); }
-
+/* Screen-space overlay (error banner only: unarmed showcase has no crosshair, flash or damage overlays) */
 #error-banner {
   position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 60; display: none; max-width: 82vw;
   padding: 10px 14px; border-radius: 6px; background: #4a1014; border: 1px solid #ff5a5a; color: #ffd9d9;
@@ -112,8 +90,6 @@ kbd {
 .hud-cell--wide { max-width: 330px; }
 .hud-label { font-size: 8.5px; letter-spacing: .16em; color: #7f93ab; font-weight: 700; }
 .hud-cell span:last-child { font: 11px/1.35 ui-monospace, Menlo, Consolas, monospace; color: #e2edf9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ammo-track { width: 84px; height: 5px; border-radius: 3px; background: #1c2636; overflow: hidden; }
-.ammo-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #2fb7a6, #7ef2dd); transition: width .08s linear; }
 .hud-msg { color: #ffd58a; font: 600 10.5px/1.35 ui-monospace, Menlo, Consolas, monospace; max-width: 240px; }
 
 @media (max-width: 1280px) {

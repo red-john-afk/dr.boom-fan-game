@@ -13,14 +13,14 @@ import { buildSpiderHead } from './spiderman_tom.head.js';
 import { buildSpiderTorso } from './spiderman_tom.torso.js';
 import { buildSpiderLimbs } from './spiderman_tom.limbs.js';
 import { buildSpiderCloth, attachSpiderSockets } from './spiderman_tom.cloth.js';
-import { buildSpiderWeapon3P, buildSpiderViewmodel } from './spiderman_tom.rigs.js';
+import { buildSpiderViewmodel } from './spiderman_tom.rigs.js';
 
-// Signature AnimGraph 2 hooks:
+// Signature AnimGraph 2 hooks (unarmed: athletic fists / open web-cast hands + wrist web-shooters):
 //  - springy low-center-of-gravity 8-way crouch/run stance (knees coiled, torso angled forward)
 //  - rapid turn-in-place hop-shuffle past 60 deg
 //  - sharp acrobatic jump knee-tuck + compressed landing shock absorb
 //  - snappy counter-strafe crouch dip
-//  - wrist-flick web-fire recoil + automatic brief eyeSquint impulse (0.0 -> 0.75 -> 0.25)
+//  - wrist-flick web-cast recoil + automatic brief eyeSquint impulse (0.0 -> 0.75 -> 0.25)
 export const SPIDER_ANIM_STYLE = Object.freeze({
   strideAmpScale: 1.05,
   cycleDistScale: 0.96,
@@ -43,7 +43,6 @@ export function createSpiderManTom(opts = {}) {
     faction: opts.faction || 'ENEMY',
     materialDefs: SPIDER_MATERIALS,
     profile: opts.profile || 'menu_showcase',
-    weaponProfile: '3P_worldmodel',
     // Compact gymnast frame: shoulder joints 0.088 H (0.1522 m) => deltoid line ~0.40 m; eye pivot 0.888 H.
     dimsOverride: { shoulderX: 0.088 * SPIDER_HEIGHT, eyeHeight: 0.888 * SPIDER_HEIGHT },
     hitgroups: spiderHitgroups,
@@ -52,12 +51,11 @@ export function createSpiderManTom(opts = {}) {
 
   buildSpiderHead(rig);      // Head_Group: red mask, flush webbing, mechanical lens shutters + eyeSquint
   buildSpiderTorso(rig);     // Torso_Group / Neck / Spine / Hips: colour blocking, webbing, emblems
-  buildSpiderLimbs(rig);     // Arm_L/R, Leg_L/R: suit sleeves, web-shooter cuffs, gloves, boots
+  buildSpiderLimbs(rig);     // Arm_L/R, Leg_L/R: suit sleeves, wrist web-shooter cuffs, athletic fists, boots
   buildSpiderCloth(rig);     // Garment_Dynamic hook: empty (no cloth chains)
   attachSpiderSockets(rig);  // VFX_Sockets: Socket_WebNozzle_L / _R
 
-  rig.weapon3P = buildSpiderWeapon3P(rig);
-  rig.viewmodel = buildSpiderViewmodel(rig);
+  rig.viewmodel = buildSpiderViewmodel(rig); // 1P Hands / Gauntlets Pass: both red gloves + web-shooters
 
   rig.heroInfo = {
     id: 'spiderman',

@@ -1,5 +1,5 @@
 // 3d-shooter/src/core/shaders.js
-// GLSL for the 4 isolated shader buckets (character, weapon, environment, vfx) + friend-or-foe rim pass.
+// GLSL for the isolated shader buckets (character, environment, vfx) + friend-or-foe rim pass.
 // glslVersion = GLSL3 (Three.js converts classic attribute/varying/texture2D syntax).
 
 export const GLSL_COMMON = /* glsl */`
@@ -50,7 +50,7 @@ vec3 perturbNormal(vec3 N, vec3 worldPos, vec2 uv, vec3 mapN, float scale) {
 
 // ---------------------------------------------------------------------------
 // CHARACTER bucket: Half-Lambert + Diffuse Falloff LUT + Skin LUT + wax underglow
-// + MAER + panoramic HDR IBL specular. Also reused (isolated tuning + no skin) by WEAPON bucket.
+// + MAER + panoramic HDR IBL specular.
 // ---------------------------------------------------------------------------
 export const CHARACTER_VERT = /* glsl */`
 attribute vec3 zoneColor;
@@ -171,85 +171,6 @@ void main() {
   boosted += vec3(0.020, 0.026, 0.034) * (0.35 + dot(clamp(color, 0.0, 1.0), vec3(0.3333)));
   color = mix(color, boosted, clamp(uBoost, 0.0, 1.0));
 
-  gl_FragColor = vec4(srgbEncode(color * uExposure), 1.0);
-}
-`;
-
-// ---------------------------------------------------------------------------
-// WEAPON bucket: dedicated tuning + stronger anisotropic-like specular, no skin / wax.
-// ---------------------------------------------------------------------------
-export const WEAPON_FRAG = /* glsl */`
-precision highp float;
-
-uniform sampler2D uAlbedo;
-uniform sampler2D uMaer;
-uniform sampler2D uNormal;
-uniform sampler2D uDiffuseLUT;
-uniform sampler2D uSkinLUT;
-
-uniform vec3 uTint;
-uniform vec3 uKeyDir;
-uniform vec3 uKeyColor;
-uniform vec3 uEmissiveColor;
-
-uniform float uMetallicScale;
-uniform float uRoughnessScale;
-uniform float uNormalScale;
-uniform float uSpecGain;
-uniform float uDiffuseGain;
-uniform float uExposure;
-uniform float uEmissiveGain;
-uniform float uWaxGain;
-uniform float uSkinMode;
-uniform float uBoost;
-uniform float uTime;
-uniform float uRimGain;
-
-varying vec3 vWorldPos;
-varying vec3 vWorldNormal;
-varying vec2 vUv;
-varying vec3 vZone;
-
-${GLSL_ENV}
-${GLSL_NORMAL}
-${GLSL_COMMON}
-
-void main() {
-  vec3 V = normalize(cameraPosition - vWorldPos);
-  vec3 N = normalize(vWorldNormal);
-  if (!gl_FrontFacing) N = -N;
-
-  vec3 mapN = texture2D(uNormal, vUv).xyz * 2.0 - 1.0;
-  N = perturbNormal(N, vWorldPos, vUv, mapN, uNormalScale);
-
-  vec3 albedo = clamp(texture2D(uAlbedo, vUv).rgb * uTint, vec3(0.012), vec3(0.95));
-  vec4 maer = texture2D(uMaer, vUv);
-  float metallic = clamp(maer.r * uMetallicScale, 0.0, 1.0);
-  float ao = mix(1.0, maer.g, 0.85);
-  float roughness = clamp(maer.a * uRoughnessScale, 0.04, 1.0);
-
-  float ndl = dot(N, uKeyDir);
-  float halfLambert = pow(clamp(ndl * 0.5 + 0.5, 0.0, 1.0), 2.0);
-  vec3 ramp = texture2D(uDiffuseLUT, vec2(halfLambert, 0.5)).rgb;
-  vec3 diffuse = albedo * ramp * uKeyColor * mix(1.0, 0.42, metallic) * ao * uDiffuseGain;
-
-  vec3 R = reflect(-V, N);
-  vec3 env = sampleEnv(R, roughness);
-  float NoV = clamp(dot(N, V), 0.001, 1.0);
-  vec3 F0 = mix(vec3(0.05), albedo, metallic);
-  vec3 F = F0 + (max(vec3(1.0 - roughness), F0) - F0) * pow(1.0 - NoV, 5.0);
-  float envSpecScale = (0.75 + 0.45 * metallic) / (roughness * roughness + 0.38);
-  vec3 spec = env * F * envSpecScale * uSpecGain;
-
-  vec3 H = normalize(uKeyDir + V);
-  float NoH = max(dot(N, H), 0.0);
-  float shininess = mix(300.0, 10.0, roughness * roughness);
-  float specDirect = pow(NoH, shininess) * (shininess + 8.0) * 0.011;
-  spec += uKeyColor * F * specDirect * max(ndl, 0.0) * uSpecGain * (1.0 - roughness * 0.5);
-
-  vec3 emissive = uEmissiveColor * maer.b * uEmissiveGain;
-  vec3 color = diffuse + spec + emissive;
-  color = mix(color, (color - 0.16) * 1.08 + 0.16, clamp(uBoost, 0.0, 1.0));
   gl_FragColor = vec4(srgbEncode(color * uExposure), 1.0);
 }
 `;

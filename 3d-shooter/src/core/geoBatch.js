@@ -235,7 +235,6 @@ export function createBatchSet(materialMap) {
           zone: opts.zone,
           hideFP: opts.hideFP,
           rim: opts.rim,
-          weapon: opts.weapon,
           vfx: opts.vfx,
           name: `${opts.name || parent.name || 'group'}_${matKey}`,
         });

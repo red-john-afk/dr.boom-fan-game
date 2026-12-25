@@ -1,28 +1,26 @@
 // 3d-shooter/src/viewer/characterViewer.js
-// Prompt 0 showcase scene ("characterViewer"): turntable, F5 perspective cycle, lighting presets,
-// Friend/Foe Fresnel toggle, viewmodel sliders, action buttons, movement presets, ragdoll handoff test.
-// Every upcoming hero registers here through the shared character builder contract.
+// Unarmed superhero showcase scene ("characterViewer"): turntable, F5 perspective cycle, lighting presets,
+// Friend/Foe Fresnel toggle, 1P Hands / Gauntlets Pass sliders, pose / ability buttons, movement presets,
+// hitgroup debug and ragdoll handoff test. Every hero registers here through the shared character builder contract.
 
 import * as THREE from 'three';
 import { ENGINE, CAMERA_STATE, LAYERS, CAPSULE } from '../core/constants.js';
-import { VIEWMODEL, SPRING_ARM, LIGHTING_PRESETS, MOVEMENT_PRESETS } from '../core/config.js';
+import { VIEWMODEL, SPRING_ARM, MOVEMENT_PRESETS } from '../core/config.js';
 import { prebakeTextures, getFloorTexture, clamp, clamp01 } from '../core/textures.js';
 import {
   prebakeMaterials, setLightingPreset, setBucketProfile, tickMaterials,
-  createEnvironmentMaterial, createVFXMaterial,
+  createEnvironmentMaterial,
 } from '../core/materials.js';
 import { createMovementSim, wishDirFromInput } from '../core/movement.js';
-import { createWeaponState, WEAPON_CATEGORIES } from '../core/weaponState.js';
+import { createAbilityState, ABILITIES } from '../core/abilityState.js';
 import { createAnimGraph } from '../core/animGraph.js';
 import { createCameraRig } from '../core/cameraRig.js';
-import { createOcclusionTester, boxCollider, raycastSolid } from '../core/occlusion.js';
-import { computeDamage } from '../core/ballistics.js';
+import { createOcclusionTester, boxCollider } from '../core/occlusion.js';
 import { createFoundationMannequin } from '../character/foundationMannequin.js';
 import { createDoctorDoom } from '../character/doom.js';
 import { createSpiderManTom } from '../character/spiderman_tom.js';
 import { getViewmodelRig, getHitgroups } from '../character/characterBase.js';
 
-const D2R = Math.PI / 180;
 const ARENA_LIMIT = 5.4;
 // Registered heroes (shared showcase viewer). ?hero=spiderman (default, Prompt 2) | ?hero=doom | ?hero=mannequin.
 const HERO_REGISTRY = Object.freeze({
@@ -114,7 +112,7 @@ export function startViewer() {
   worldScene.add(rampGroup);
 
   // ---------------------------------------------------------------------------
-  // Character (registered hero through the shared build contract)
+  // Character (registered hero through the shared build contract) — unarmed
   // ---------------------------------------------------------------------------
   const rig = HERO_REGISTRY[HERO_ID].create({ profile: 'menu_showcase', faction: 'ENEMY' });
   worldScene.add(rig.root);
@@ -124,6 +122,57 @@ export function startViewer() {
   const anim = createAnimGraph(rig, { initialYaw: 0 });
   rig.anim = anim;
   rig.bodyYawProvider = () => anim.bodyYaw;
+
+  // Hitgroup debug overlay (authoritative capsules as green line cages, toggled in the UI)
+  const hitgroupGroup = new THREE.Group();
+  hitgroupGroup.name = 'HitgroupDebug';
+  hitgroupGroup.visible = false;
+  worldScene.add(hitgroupGroup);
+  const hitgroupMat = new THREE.LineBasicMaterial({ color: 0x53f2b0, transparent: true, opacity: 0.9, depthTest: false });
+  const hitgroupRings = [];
+  for (let i = 0; i < 8; i++) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 36 * 3), 3));
+    const line = new THREE.Line(g, hitgroupMat);
+    line.frustumCulled = false;
+    hitgroupGroup.add(line);
+    hitgroupRings.push(line);
+  }
+  function updateHitgroupDebug() {
+    if (!hitgroupGroup.visible) return;
+    const vols = getHitgroups(rig);
+    let li = 0;
+    for (const v of vols) {
+      if (li >= hitgroupRings.length) break;
+      const line = hitgroupRings[li++];
+      const arr = line.geometry.attributes.position.array;
+      const ax = v.a.x, ay = v.a.y, az = v.a.z, bx = v.b.x, by = v.b.y, bz = v.b.z;
+      const dx = bx - ax, dy = by - ay, dz = bz - az;
+      const len = Math.hypot(dx, dy, dz) || 1;
+      // two perpendicular axes for the capsule ring
+      const ux = (Math.abs(dy) < 0.9 ? 0 : 1), uy = (Math.abs(dy) < 0.9 ? 1 : 0), uz = 0;
+      let px = uy * dz - uz * dy, py = uz * dx - ux * dz, pz = ux * dy - uy * dx;
+      const pl = Math.hypot(px, py, pz) || 1; px /= pl; py /= pl; pz /= pl;
+      const qx = (dy * pz - dz * py) / len, qy = (dz * px - dx * pz) / len, qz = (dx * py - dy * px) / len;
+      let o = 0;
+      const ring = (cx, cy, cz) => {
+        for (let k = 0; k <= 16; k++) {
+          const a = (k / 16) * Math.PI * 2;
+          arr[o++] = cx + Math.cos(a) * px * v.r + Math.sin(a) * qx * v.r;
+          arr[o++] = cy + Math.cos(a) * py * v.r + Math.sin(a) * qy * v.r;
+          arr[o++] = cz + Math.cos(a) * pz * v.r + Math.sin(a) * qz * v.r;
+        }
+      };
+      ring(ax, ay, az);
+      arr[o++] = ax + px * v.r; arr[o++] = ay + py * v.r; arr[o++] = az + pz * v.r;
+      arr[o++] = bx + px * v.r; arr[o++] = by + py * v.r; arr[o++] = bz + pz * v.r;
+      ring(bx, by, bz);
+      line.geometry.attributes.position.needsUpdate = true;
+      line.geometry.setDrawRange(0, 36);
+      line.visible = true;
+    }
+    for (let i = li; i < hitgroupRings.length; i++) hitgroupRings[i].visible = false;
+  }
 
   // ---------------------------------------------------------------------------
   // Showcase state
@@ -137,18 +186,16 @@ export function startViewer() {
     friendFoe: 'enemy', // 'enemy' | 'ally' | 'off'
     boost: false,
     sockets: false,
+    hitgroups: false,
     ramp: false,
-    playerEffects: true,
     aimRay: false,
     aim: { yaw: 0, pitch: 0 },
     keys: Object.create(null),
-    triggerHeld: false,
     dragging: false,
     lastPointer: { x: 0, y: 0 },
     prevMoving: false,
     prevCrouch: false,
-    lastShot: null,
-    tracerT: 0,
+    crouchToggle: false,
     occluded: false,
     fps: 60,
     frameMs: 16.7,
@@ -158,7 +205,6 @@ export function startViewer() {
   };
 
   const presetRef = { current: 'cs2' };
-  let weapon = null;
 
   function groundHeightAt(x, z) {
     if (!V.ramp) return 0;
@@ -170,51 +216,26 @@ export function startViewer() {
   }
 
   // ---------------------------------------------------------------------------
-  // Simulation, weapon state, camera rig, occlusion
+  // Simulation, unarmed ability state, camera rig, occlusion
   // ---------------------------------------------------------------------------
-  const tracerGeo = new THREE.BufferGeometry();
-  tracerGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
-  const tracerMat = new THREE.LineBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.9, depthTest: false });
-  const tracer = new THREE.Line(tracerGeo, tracerMat);
-  tracer.frustumCulled = false;
-  tracer.visible = false;
-  worldScene.add(tracer);
-
-  function handleShot(payload, meta) {
-    const org = new THREE.Vector3(payload.origin[0], payload.origin[1], payload.origin[2]);
-    const dir = new THREE.Vector3(payload.dir[0], payload.dir[1], payload.dir[2]).normalize();
-    anim.applyFireKick(payload.kick ?? 1);
-    const dist = 30;
-    const dmgChest = computeDamage({ baseDamage: payload.baseDamage, rangeModifier: 0.98, distance: dist, hitgroup: 'CHEST_ARMS', armorPen: 1.0, wallPen: 1.0 });
-    const dmgHead = computeDamage({ baseDamage: payload.baseDamage, rangeModifier: 0.98, distance: dist, hitgroup: 'HEAD', armorPen: 1.0, wallPen: 1.0 });
-    V.lastShot = {
-      tick: meta.tick, frac: meta.frac, fromBoom: !!payload.fromBoom,
-      origin: org.toArray().map((n) => +n.toFixed(3)), dir: dir.toArray().map((n) => +n.toFixed(3)),
-      base: payload.baseDamage, dist, dmgChest, dmgHead,
-    };
-    // tracer from the eye-origin aim ray
-    const pos = tracerGeo.attributes.position.array;
-    const end = org.clone().addScaledVector(dir, 7);
-    pos[0] = org.x; pos[1] = org.y; pos[2] = org.z;
-    pos[3] = end.x; pos[4] = end.y; pos[5] = end.z;
-    tracerGeo.attributes.position.needsUpdate = true;
-    tracer.visible = true;
-    V.tracerT = 0.07;
-  }
+  const aimRayGeo = new THREE.BufferGeometry();
+  aimRayGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+  const aimRayMat = new THREE.LineBasicMaterial({ color: 0x7fe8ff, transparent: true, opacity: 0.55, depthTest: false });
+  const aimRayLine = new THREE.Line(aimRayGeo, aimRayMat);
+  aimRayLine.frustumCulled = false;
+  aimRayLine.visible = false;
+  worldScene.add(aimRayLine);
 
   const sim = createMovementSim({
     preset: presetRef.current,
     height: rig.height,
     groundHeightAt,
-    onShot: handleShot,
   });
 
-  function applyCameraRegistryHooks() { /* reserved for future hero-specific camera hooks */ }
-
-  weapon = createWeaponState({ presetRef, category: 'rifle' });
-  rig.weapon3P.category = weapon.category;
-  // WeaponState must be created after sim; hook the sim's weapon category
-  sim.setWeaponCategory(weapon.category);
+  const ability = createAbilityState();
+  ability.onEvent((type) => {
+    if (type === 'cast') anim.applyCastKick(0.7);
+  });
 
   const cameraRig = createCameraRig({
     worldCamera,
@@ -259,7 +280,6 @@ export function startViewer() {
   // ---------------------------------------------------------------------------
   function setCameraMode(mode) {
     cameraRig.setMode(mode);
-    if (mode === CAMERA_STATE.FREE_CAM) V.triggerHeld = false;
     syncUI();
   }
   function cycleCamera() { cameraRig.cycleF5(); syncUI(); }
@@ -274,7 +294,6 @@ export function startViewer() {
   function applyProfile(name) {
     V.profile = name;
     setBucketProfile('character', name, (m) => m.userData.profile !== '1P_viewmodel');
-    setBucketProfile('weapon', name, (m) => m.userData.profile !== '1P_viewmodel');
     syncUI();
   }
   function applyFaction(mode) {
@@ -292,29 +311,33 @@ export function startViewer() {
     rig.setShowSockets(V.sockets);
     syncUI();
   }
+  function applyHitgroups(on) {
+    V.hitgroups = !!on;
+    hitgroupGroup.visible = V.hitgroups;
+    syncUI();
+  }
   function setRamp(on) {
     V.ramp = !!on;
     rampGroup.visible = V.ramp;
     syncUI();
   }
-  function setWeaponCategory(cat) {
-    if (!WEAPON_CATEGORIES[cat]) return;
-    weapon.setCategory(cat);
-    sim.setWeaponCategory(cat);
-    rig.weapon3P.category = cat;
-    // VM weapon prop visibility (heroes with 1P gauntlets keep the gauntlets visible when unarmed)
-    rig.viewmodel.setWeaponVisible?.(cat !== 'none');
+  function toggleTurntable() { V.turntable = !V.turntable; syncUI(); }
+
+  function doAbility(key) {
+    if (anim.ragdolled && key !== 'idle') { anim.restoreFromRagdoll(); V.ragdollAuto = false; }
+    ability.trigger(key);
     syncUI();
   }
-  function requestSwapHand() {
-    const ok = weapon.requestSwapHand();
-    if (ok) {
-      rig.viewmodel.setSide(weapon.side);
-      rig.weapon3P.side = weapon.side;
-      cameraRig.setVmHand(weapon.side);
-    }
+  function toggleGuard() { ability.trigger('guard'); syncUI(); }
+  function toggleCrouch() {
+    if (anim.ragdolled) return;
+    V.crouchToggle = !V.crouchToggle;
     syncUI();
-    return ok;
+  }
+  function doJump() {
+    if (anim.ragdolled) return;
+    sim.queueJump({ frac: sim.subtickFrac() });
+    ability.trigger('jump');
   }
   function toggleRagdoll() {
     if (!anim.ragdolled) {
@@ -326,7 +349,7 @@ export function startViewer() {
         seed: sim.state.tick,
         groundY: sim.state.pos.y,
       });
-      V.triggerHeld = false;
+      ability.reset();
       V.ragdollAuto = true;
       HUD.ragdollTime = 0;
     } else {
@@ -336,7 +359,7 @@ export function startViewer() {
     syncUI();
   }
 
-  const HUD = { ragdollTime: 0, message: '' };
+  const HUD = { ragdollTime: 0, message: '', messageT: 0 };
   function flashMessage(msg) { HUD.message = msg; HUD.messageT = 1.6; }
 
   const keyHandlers = {
@@ -345,13 +368,13 @@ export function startViewer() {
     Digit2() { setCameraMode(CAMERA_STATE.THIRD_PERSON_BACK); },
     Digit3() { setCameraMode(CAMERA_STATE.THIRD_PERSON_FRONT); },
     Digit4() { setCameraMode(CAMERA_STATE.FREE_CAM); },
-    Space(e) { if (!e.repeat && !anim.ragdolled) sim.queueJump({ frac: sim.subtickFrac() }); },
-    KeyB() { if (!anim.ragdolled) requestSwapHand(); },
-    KeyR() { if (!anim.ragdolled) { weapon.startReload(); syncUI(); } },
-    KeyG() { if (!anim.ragdolled) { weapon.startMelee(); syncUI(); } },
-    KeyT() { if (!anim.ragdolled) { weapon.startInspect(); syncUI(); } },
-    KeyH() { if (!anim.ragdolled) { weapon.startThrow(); syncUI(); } },
+    Space(e) { if (!e.repeat) doJump(); },
+    KeyG() { doAbility('strike'); },
+    KeyQ() { if (!e.repeat) { ability.trigger('guard', true); syncUI(); } },
+    KeyF() { if (!e.repeat) doAbility('dash'); },
+    KeyT() { if (!e.repeat) doAbility('emote'); },
     KeyX() { toggleRagdoll(); },
+    KeyI() { doAbility('idle'); },
   };
 
   window.addEventListener('keydown', (e) => {
@@ -370,11 +393,9 @@ export function startViewer() {
   window.addEventListener('keyup', (e) => {
     if (e.code === 'ControlLeft' || e.code === 'ControlRight' || e.code === 'KeyC') V.keys.crouch = false;
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) V.keys[e.code] = false;
-    if (e.code === 'KeyH') { weapon.releaseThrow(); }
+    if (e.code === 'KeyQ') { ability.trigger('guard', false); syncUI(); }
   });
-  window.addEventListener('blur', () => { V.keys = Object.create(null); V.triggerHeld = false; V.dragging = false; });
-
-  function toggleTurntable() { V.turntable = !V.turntable; syncUI(); }
+  window.addEventListener('blur', () => { V.keys = Object.create(null); V.dragging = false; });
 
   // Live eyeSquint blendshape / morph slider (0.0 wide open -> 1.0 narrow squint); no-op for heroes without the hook.
   function setEyeSquint(v) {
@@ -384,7 +405,7 @@ export function startViewer() {
     syncUI();
   }
 
-  // Pointer: left = fire, right drag (or left drag in FREE_CAM) = aim / orbit, wheel = free-cam zoom
+  // Pointer: left click = power / cast, right drag (or left drag in FREE_CAM) = aim / orbit, wheel = free-cam zoom
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('pointerdown', (e) => {
     canvas.focus?.();
@@ -393,7 +414,7 @@ export function startViewer() {
     if (e.button === 2 || (e.button === 0 && eff === CAMERA_STATE.FREE_CAM)) {
       V.dragging = true; canvas.setPointerCapture?.(e.pointerId);
     } else if (e.button === 0) {
-      V.triggerHeld = true; canvas.setPointerCapture?.(e.pointerId);
+      doAbility('power');
     }
   });
   canvas.addEventListener('pointermove', (e) => {
@@ -409,10 +430,7 @@ export function startViewer() {
       V.aim.pitch = clamp(V.aim.pitch - dy * 0.22, -89, 89);
     }
   });
-  const endPointer = (e) => {
-    if (e.button === 0) V.triggerHeld = false;
-    V.dragging = false;
-  };
+  const endPointer = () => { V.dragging = false; };
   canvas.addEventListener('pointerup', endPointer);
   canvas.addEventListener('pointercancel', endPointer);
   canvas.addEventListener('wheel', (e) => {
@@ -447,6 +465,8 @@ export function startViewer() {
     on('sel-faction', 'change', (e) => applyFaction(e.target.value));
     on('chk-boost', 'change', (e) => applyBoost(e.target.checked));
     on('chk-sockets', 'change', (e) => applySockets(e.target.checked));
+    on('chk-hitgroups', 'change', (e) => applyHitgroups(e.target.checked));
+    on('chk-aimray', 'change', (e) => { V.aimRay = e.target.checked; syncUI(); });
     on('rng-squint', 'input', (e) => setEyeSquint(parseFloat(e.target.value)));
 
     on('rng-vmfov', 'input', (e) => { cameraRig.setVmFov(parseFloat(e.target.value)); syncUI(); });
@@ -460,36 +480,26 @@ export function startViewer() {
       cameraRig.setVmOffset('z', VIEWMODEL.offsets.z.def);
       syncUI();
     });
-    click('btn-swap', requestSwapHand);
 
-    on('sel-weapon', 'change', (e) => setWeaponCategory(e.target.value));
-    click('btn-deploy', () => { if (!anim.ragdolled) weapon.triggerDeploy(); syncUI(); });
-    click('btn-reload', () => { if (!anim.ragdolled) weapon.startReload(); syncUI(); });
-    click('btn-melee', () => { if (!anim.ragdolled) weapon.startMelee(); syncUI(); });
-    click('btn-inspect', () => { if (!anim.ragdolled) weapon.startInspect(); syncUI(); });
+    // Character inspection: pose / ability buttons
+    click('btn-idle', () => doAbility('idle'));
+    click('btn-power', () => doAbility('power'));
+    click('btn-strike', () => doAbility('strike'));
+    click('btn-guard', toggleGuard);
+    click('btn-dash', () => doAbility('dash'));
+    on('btn-crouch', 'pointerdown', (e) => { e.preventDefault(); tickCrouch(true); });
+    on('btn-crouch', 'pointerup', () => tickCrouch(false));
+    on('btn-crouch', 'pointerleave', () => tickCrouch(false));
+    click('btn-jump', doJump);
+    click('btn-emote', () => doAbility('emote'));
     click('btn-ragdoll', toggleRagdoll);
-    const fireBtn = $('btn-fire');
-    if (fireBtn) {
-      on('btn-fire', 'pointerdown', (e) => { e.preventDefault(); V.triggerHeld = true; });
-      on('btn-fire', 'pointerup', () => { V.triggerHeld = false; });
-      on('btn-fire', 'pointerleave', () => { V.triggerHeld = false; });
-      on('btn-fire', 'pointercancel', () => { V.triggerHeld = false; });
-    }
-    const throwBtn = $('btn-throw');
-    if (throwBtn) {
-      on('btn-throw', 'pointerdown', (e) => { e.preventDefault(); if (!anim.ragdolled) weapon.startThrow(); });
-      on('btn-throw', 'pointerup', () => { weapon.releaseThrow(); });
-      on('btn-throw', 'pointerleave', () => { weapon.releaseThrow(); });
-    }
 
     on('sel-preset', 'change', (e) => { setPreset(e.target.value); syncUI(); });
     on('chk-ramp', 'change', (e) => setRamp(e.target.checked));
     click('btn-tag-direct', () => { sim.applyTag({ kind: 'direct', strength: 1 }); syncUI(); });
-    click('btn-tag-wallbang', () => { sim.applyTag({ kind: 'wallbang', strength: 1 }); syncUI(); });
-    on('chk-effects', 'change', (e) => { V.playerEffects = e.target.checked; cameraRig.setPlayerEffects(V.playerEffects); syncUI(); });
-    click('btn-flash', () => { cameraRig.triggerFlash(0.85); syncUI(); });
-    on('chk-aimray', 'change', (e) => { V.aimRay = e.target.checked; syncUI(); });
+    click('btn-tag-heavy', () => { sim.applyTag({ kind: 'heavy', strength: 1 }); syncUI(); });
   }
+  function tickCrouch(on) { V.keys.crouch = !!on; }
 
   // ---------------------------------------------------------------------------
   // HUD / DOM sync
@@ -499,14 +509,13 @@ export function startViewer() {
     const ids = [
       'chip-mode', 'chip-faction', 'chip-profile', 'chip-fps', 'chip-gpu',
       'cam-state-text', 'dbg-arm', 'dbg-forced', 'dbg-occluded', 'dbg-vm-pass', 'dbg-rm',
-      'val-vmfov', 'val-vmx', 'val-vmy', 'val-vmz', 'vm-hand-text', 'vm-lock-text',
-      'hud-weapon', 'hud-ammo', 'hud-action', 'hud-hand', 'hud-shot', 'hud-dmg', 'hud-msg',
-      'stat-speed', 'stat-tag', 'stat-recoil', 'stat-subticks', 'stat-recoilval', 'stat-pos', 'stat-ground',
-      'btn-cam-cycle', 'btn-turntable', 'chk-turntable', 'sel-lighting', 'sel-profile', 'sel-faction', 'chk-boost', 'chk-sockets',
-      'rng-vmfov', 'rng-vmx', 'rng-vmy', 'rng-vmz', 'sel-weapon', 'sel-preset', 'chk-ramp', 'chk-effects', 'chk-aimray',
+      'val-vmfov', 'val-vmx', 'val-vmy', 'val-vmz',
+      'hud-hero', 'hud-action', 'hud-posture', 'hud-cam', 'hud-msg',
+      'stat-speed', 'stat-tag', 'stat-subticks', 'stat-pos', 'stat-ground',
+      'btn-cam-cycle', 'btn-turntable', 'chk-turntable', 'sel-lighting', 'sel-profile', 'sel-faction', 'chk-boost', 'chk-sockets', 'chk-hitgroups',
+      'rng-vmfov', 'rng-vmx', 'rng-vmy', 'rng-vmz', 'sel-preset', 'chk-ramp', 'chk-aimray',
       'rng-squint', 'val-squint', 'sec-squint',
-      'ammo-fill', 'reticle', 'fx-dirt', 'fx-flash', 'error-banner',
-      'panel', 'panel-toggle', 'left-controls', 'left-toggle', 'brand-title',
+      'error-banner', 'panel', 'panel-toggle', 'left-controls', 'left-toggle', 'brand-title',
     ];
     void HERO_REGISTRY;
     for (const id of ids) ui[id] = $(id);
@@ -534,89 +543,47 @@ export function startViewer() {
     setText('val-vmx', vm.x.toFixed(2));
     setText('val-vmy', vm.y.toFixed(2));
     setText('val-vmz', vm.z.toFixed(2));
-    setText('vm-hand-text', `hand: ${vm.hand.toUpperCase()}`);
-    setText('vm-lock-text', weapon.state.swap.lock > 0 ? `re-equip lock ${(weapon.state.swap.lock * 1000).toFixed(0)} ms` : 'swap ready');
     setVal('rng-vmfov', vm.fov.toFixed(0));
     setVal('rng-vmx', vm.x.toFixed(2));
     setVal('rng-vmy', vm.y.toFixed(2));
     setVal('rng-vmz', vm.z.toFixed(2));
     if (ui['btn-turntable']) ui['btn-turntable'].classList.toggle('is-on', V.turntable);
+    if (ui['btn-guard']) ui['btn-guard'].classList.toggle('is-on', ability.state.guard.held);
+    if (ui['btn-crouch']) ui['btn-crouch'].classList.toggle('is-on', !!(V.keys.crouch || V.crouchToggle));
     setChk('chk-turntable', V.turntable);
     setVal('sel-lighting', V.lighting);
     setVal('sel-profile', V.profile);
     setVal('sel-faction', V.friendFoe);
     setChk('chk-boost', V.boost);
     setChk('chk-sockets', V.sockets);
-    setVal('sel-weapon', weapon.category);
-    setVal('sel-preset', presetRef.current);
+    setChk('chk-hitgroups', V.hitgroups);
     setChk('chk-ramp', V.ramp);
-    setChk('chk-effects', V.playerEffects);
+    setVal('sel-preset', presetRef.current);
     setChk('chk-aimray', V.aimRay);
     setVal('rng-squint', V.eyeSquint.toFixed(2));
     setText('val-squint', V.eyeSquint.toFixed(2));
     if (ui['sec-squint']) ui['sec-squint'].style.display = rig.setEyeSquint ? '' : 'none';
   }
 
-  function actionLabel() {
-    const w = weapon.state;
-    if (w.deploy.active) return `DEPLOY draw-lock ${(weapon.deployProgress() * 100).toFixed(0)}%`;
-    if (w.reload.active) return `RELOAD ${weapon.reloadPhase()} · fill ${(weapon.ammoFill() * 100).toFixed(0)}%`;
-    if (w.melee.active) return `MELEE ${w.melee.index + 1}/${weapon.def.melee.length} (${w.melee.kind})`;
-    if (w.inspect.active) return `INSPECT ${(weapon.inspectProgress() * 100).toFixed(0)}%`;
-    if (w.throw.charging) return `THROW CHARGE ${(w.throw.charge * 100).toFixed(0)}%`;
-    if (weapon.throwRelease() >= 0) return 'THROW RELEASE';
-    if (anim.ragdolled) return 'RAGDOLL (AnimGraph disabled)';
-    return weapon.category === 'none' ? 'READY (unarmed)' : 'READY';
-  }
-
   function updateHUD() {
     const setText = (k, t) => { if (ui[k]) ui[k].textContent = t; };
-    const totalPitch = clamp(V.aim.pitch + weapon.state.recoil.pitch, -89, 89);
     const speed = Math.hypot(sim.state.vel.x, sim.state.vel.z);
-    setText('hud-weapon', weapon.def.label);
-    setText('hud-ammo', weapon.def.magSize > 0 ? `${weapon.state.ammoInMag} / ${weapon.state.reserve}` : '—');
-    setText('hud-action', actionLabel());
-    setText('hud-hand', `hand ${weapon.side.toUpperCase()}${weapon.state.swap.lock > 0 ? ` (lock ${(weapon.state.swap.lock * 1000).toFixed(0)} ms)` : ''}`);
-    if (ui['ammo-fill']) ui['ammo-fill'].style.width = `${(weapon.ammoFill() * 100).toFixed(1)}%`;
-    const ls = V.lastShot;
-    setText('hud-shot', ls ? `tick ${ls.tick} frac ${ls.frac.toFixed(3)} · origin (${ls.origin.join(', ')}) ${ls.fromBoom ? '[eye pivot → boom crosshair]' : '[eye pivot]'}` : 'no shots yet');
-    setText('hud-dmg', ls ? `dmg@30m: chest ${ls.dmgChest} · head ${ls.dmgHead} (base ${ls.base})` : 'dmg@30m: —');
+    const eff = cameraRig.effectiveMode();
+    setText('hud-hero', `${rig.name} · unarmed`);
+    setText('hud-action', anim.ragdolled ? 'RAGDOLL (AnimGraph paused)' : ability.activeLabel());
+    setText('hud-posture', `${sim.state.onGround ? 'grounded' : 'air'} · crouch ${(sim.state.crouchBlend * 100).toFixed(0)}% · ${speed.toFixed(1)} m/s`);
+    setText('hud-cam', eff + (eff === CAMERA_STATE.FIRST_PERSON ? ' (hands pass)' : ''));
     setText('stat-speed', `${speed.toFixed(2)} m/s (max ${sim.getMaxSpeed().toFixed(2)})`);
     setText('stat-tag', `${sim.state.tagFactor.toFixed(3)} (${sim.state.tag.active ? sim.state.tag.kind : 'none'})`);
-    setText('stat-recoil', `${sim.recoilResetMs} ms`);
-    setText('stat-subticks', `moves ${sim.state.stats.subtickMoves} · ticks w/ sub ${sim.state.stats.ticksWithSubMoves}/${sim.state.stats.ticks} · shots ${sim.state.stats.subtickShots}`);
-    setText('stat-recoilval', `recoil ${weapon.state.recoil.pitch.toFixed(2)}° / hold ${(weapon.state.recoil.hold * 1000).toFixed(0)} ms · aim pitch ${totalPitch.toFixed(1)}°`);
+    setText('stat-subticks', `moves ${sim.state.stats.subtickMoves} · ticks w/ sub ${sim.state.stats.ticksWithSubMoves}/${sim.state.stats.ticks}`);
     setText('stat-pos', `pos ${sim.state.pos.x.toFixed(2)}, ${sim.state.pos.y.toFixed(2)}, ${sim.state.pos.z.toFixed(2)}`);
-    setText('stat-ground', `ground ${groundHeightAt(sim.state.pos.x, sim.state.pos.z).toFixed(2)} m · ${sim.state.onGround ? 'grounded' : 'air'} · crouch ${(sim.state.crouchBlend * 100).toFixed(0)}%`);
+    setText('stat-ground', `ground ${groundHeightAt(sim.state.pos.x, sim.state.pos.z).toFixed(2)} m · aim pitch ${V.aim.pitch.toFixed(1)}°`);
     setText('chip-fps', `${V.fps.toFixed(0)} FPS · ${V.frameMs.toFixed(1)} ms`);
     if (ui['chip-gpu']) ui['chip-gpu'].textContent = `calls ${renderer.info.render.calls} · tris ${(renderer.info.render.triangles / 1000).toFixed(1)}k`;
     if (HUD.message && HUD.messageT > 0) {
       setText('hud-msg', HUD.message);
     } else {
       setText('hud-msg', anim.ragdolled ? `ragdoll seed tick+1 = ${anim.state.ragdollSeed} · press X to restore` : '');
-    }
-    const eff = cameraRig.effectiveMode();
-    const isFP = eff === CAMERA_STATE.FIRST_PERSON;
-    // player_effects gates intrusive HUD dirt / fire overlays; in free cam hide reticle
-    if (ui['fx-dirt']) ui['fx-dirt'].style.opacity = (isFP && V.playerEffects && cameraRig.state.effects.dirt) ? '1' : '0';
-    if (ui.reticle) ui.reticle.style.opacity = (eff === CAMERA_STATE.FREE_CAM || anim.ragdolled) ? '0' : '1';
-    // flashbang / blind stays bound to the eye pivot (screen centre in 1P, projected eye pivot in 3P)
-    if (ui['fx-flash']) {
-      const f = cameraRig.state.effects;
-      if (f.flashActive) {
-        if (isFP) {
-          ui['fx-flash'].style.opacity = String(f.flashIntensity);
-          ui['fx-flash'].style.left = '50%'; ui['fx-flash'].style.top = '50%';
-          ui['fx-flash'].style.width = '140vmax'; ui['fx-flash'].style.height = '140vmax';
-        } else {
-          ui['fx-flash'].style.opacity = String(f.flashIntensity);
-          ui['fx-flash'].style.left = `${(f.eyeProjected.x * 100).toFixed(1)}%`;
-          ui['fx-flash'].style.top = `${(f.eyeProjected.y * 100).toFixed(1)}%`;
-          ui['fx-flash'].style.width = '180px'; ui['fx-flash'].style.height = '180px';
-        }
-      } else {
-        ui['fx-flash'].style.opacity = '0';
-      }
     }
   }
 
@@ -631,7 +598,7 @@ export function startViewer() {
   window.addEventListener('resize', resize);
 
   // ---------------------------------------------------------------------------
-  // Render pipeline: main pass → Friend/Foe Fresnel rim pass (stencil-gated) → isolated 1P VM pass
+  // Render pipeline: main pass -> Friend/Foe Fresnel rim pass (stencil-gated) -> isolated 1P Hands pass
   // ---------------------------------------------------------------------------
   const _eye = new THREE.Vector3();
   const _ptA = new THREE.Vector3();
@@ -658,7 +625,7 @@ export function startViewer() {
       worldCamera.layers.set(LAYERS.WORLD);
     }
 
-    // Isolated 1P viewmodel pass (cleared depth, depth range compressed to [0.0, 0.1])
+    // Isolated 1P Hands / Gauntlets Pass (cleared depth, depth range compressed to [0.0, 0.1])
     if (isFP) {
       renderer.autoClear = false;
       renderer.clearDepth();
@@ -683,18 +650,19 @@ export function startViewer() {
     const time = now / 1000;
 
     const effBefore = cameraRig.effectiveMode();
+    void effBefore;
     const ragdolled = anim.ragdolled;
     if (ragdolled && V.ragdollAuto) {
       HUD.ragdollTime += dt;
       if (HUD.ragdollTime > 3.2) { anim.restoreFromRagdoll(); V.ragdollAuto = false; syncUI(); }
     }
 
-    // 1. Input → fixed-tick simulation (subtick fractional timestamps)
+    // 1. Input -> fixed-tick simulation (subtick fractional timestamps)
     const effNow = cameraRig.effectiveMode();
     const moveYaw = effNow === CAMERA_STATE.FREE_CAM ? cameraRig.state.orbit.yaw + Math.PI : V.aim.yaw;
     const fwdAxis = (V.keys.KeyW ? 1 : 0) - (V.keys.KeyS ? 1 : 0);
     const rightAxis = (V.keys.KeyD ? 1 : 0) - (V.keys.KeyA ? 1 : 0);
-    const crouchHeld = !!V.keys.crouch;
+    const crouchHeld = !!(V.keys.crouch || V.crouchToggle);
     const wish = ragdolled ? { x: 0, z: 0 } : wishDirFromInput(fwdAxis, rightAxis, moveYaw);
     sim.setInput({ wishDir: wish, crouch: crouchHeld });
     const moving = wish.x !== 0 || wish.z !== 0;
@@ -705,12 +673,12 @@ export function startViewer() {
     sim.advance(dt);
     if (!ragdolled) resolveArena(sim.state.pos);
 
-    // 2. Weapon state update
-    weapon.update(dt);
+    // 2. Unarmed ability state update
+    if (!ragdolled) ability.update(dt);
 
     // 3. AnimGraph 2 layered evaluation (reads velocity etc. from the fixed-tick sim)
-    const totalPitch = clamp(V.aim.pitch + weapon.state.recoil.pitch, -89, 89);
-    const totalYaw = V.aim.yaw - weapon.state.recoil.yaw * D2R * 0.6;
+    const totalPitch = clamp(V.aim.pitch, -89, 89);
+    const totalYaw = V.aim.yaw;
     if (V.turntable && effNow !== CAMERA_STATE.FIRST_PERSON && !ragdolled) {
       V.spin += dt * V.turntableSpeed;
     } else if (!V.turntable || effNow === CAMERA_STATE.FIRST_PERSON) {
@@ -725,9 +693,9 @@ export function startViewer() {
       aimPitch: totalPitch,
       onGround: sim.state.onGround,
       crouchBlend: sim.state.crouchBlend,
-      runMaxSpeed: (sim.preset.runSpeeds[weapon.category] ?? sim.preset.runSpeeds.rifle),
+      runMaxSpeed: sim.preset.runSpeed,
       spinOffset: ragdolled ? 0 : V.spin,
-      weaponState: weapon,
+      ability,
       isFirstPerson: effNow === CAMERA_STATE.FIRST_PERSON,
       groundHeightAt,
     });
@@ -744,7 +712,6 @@ export function startViewer() {
     rig.setFirstPerson(eff === CAMERA_STATE.FIRST_PERSON);
     rig.setCrouch(sim.state.crouchBlend);
     rig.setGroundY(sim.state.pos.y);
-    rig.weapon3P.category = weapon.category;
 
     // 5. Cloth / hair solver (deterministic, leg-capsule + floor collision)
     if (rig.cloth) {
@@ -760,7 +727,7 @@ export function startViewer() {
       rig.root.updateMatrixWorld(true);
     }
 
-    // 6. Occlusion hook (camera → eye/torso bounding volumes; pass-through colliders ignored)
+    // 6. Occlusion hook (camera -> eye/torso bounding volumes; pass-through colliders ignored)
     if (!ragdolled) {
       rig.bones.Spine1.getWorldPosition(_ptA);
       rig.bones.Head.getWorldPosition(_ptB);
@@ -771,53 +738,24 @@ export function startViewer() {
       V.occluded = false;
     }
 
-    // 7. 1P viewmodel placement (camera-space offsets, inertia tilt, zero idle sway bob)
+    // 7. 1P Hands pass placement (camera-space offsets, inertia tilt, zero idle sway bob)
     cameraRig.applyViewmodelPlacement(rig.viewmodel.root, anim.getViewmodelState());
 
-    // 8. Trigger → fire (subtick-shot queued inside fixed ticks). Ray origin is always the eye pivot.
-    if (!ragdolled && V.triggerHeld && eff !== CAMERA_STATE.FREE_CAM) {
-      if (weapon.canFire()) {
-        const ray = cameraRig.computeAimRay();
-        const def = weapon.def;
-        if (weapon.tryFire()) {
-          sim.queueShot({
-            frac: sim.subtickFrac(),
-            payload: {
-              origin: [ray.origin.x, ray.origin.y, ray.origin.z],
-              dir: [ray.dir.x, ray.dir.y, ray.dir.z],
-              baseDamage: def.baseDamage,
-              kick: def.kick ?? 1,
-              fromBoom: ray.fromBoom,
-            },
-          });
-        }
-      } else if (!weapon.def.auto && V.triggerHeld) {
-        // semi-auto: release not required for the showcase, cooldown simply gates repeat shots
-      }
-    }
-
-    // Tracer decay
-    if (V.tracerT > 0) {
-      V.tracerT -= dt;
-      tracerMat.opacity = clamp01(V.tracerT / 0.07) * 0.9;
-      if (V.tracerT <= 0) tracer.visible = false;
-    }
-
-    // Debug aim ray (eye pivot origin) toggle
+    // 8. Debug overlays (eye-pivot aim ray + hitgroup cages) + material time
     tickMaterials(time);
     if (V.aimRay) {
       const ray = cameraRig.computeAimRay();
-      const arr = tracerGeo.attributes.position.array;
+      const arr = aimRayGeo.attributes.position.array;
       arr[0] = ray.origin.x; arr[1] = ray.origin.y; arr[2] = ray.origin.z;
       arr[3] = ray.origin.x + ray.dir.x * 5;
       arr[4] = ray.origin.y + ray.dir.y * 5;
       arr[5] = ray.origin.z + ray.dir.z * 5;
-      tracerGeo.attributes.position.needsUpdate = true;
-      tracer.visible = true;
-      tracerMat.opacity = 0.45;
-    } else if (V.tracerT <= 0) {
-      tracer.visible = false;
+      aimRayGeo.attributes.position.needsUpdate = true;
+      aimRayLine.visible = true;
+    } else {
+      aimRayLine.visible = false;
     }
+    if (V.hitgroups) updateHitgroupDebug();
 
     // 9. UI + render
     if (HUD.messageT > 0) HUD.messageT -= dt;
@@ -843,6 +781,7 @@ export function startViewer() {
   applyProfile('menu_showcase');
   applyFaction('enemy');
   applySockets(false);
+  applyHitgroups(false);
   setRamp(false);
   syncUI();
 
@@ -853,7 +792,8 @@ export function startViewer() {
     heroInfo: rig.heroInfo || { id: HERO_ID, prompt: HERO_REGISTRY[HERO_ID].prompt, name: rig.name, height: rig.height },
     rig,
     anim,
-    weapon,
+    ability,
+    abilities: ABILITIES,
     sim,
     cameraRig,
     renderer,
@@ -869,17 +809,16 @@ export function startViewer() {
     setFaction(mode) { applyFaction(mode); },
     setBoost(on) { applyBoost(on); },
     setSockets(on) { applySockets(on); },
+    setHitgroups(on) { applyHitgroups(on); },
     setRamp(on) { setRamp(on); },
-    setWeaponCategory(cat) { setWeaponCategory(cat); },
-    swapHand: requestSwapHand,
+    doAbility,
+    triggerAbility(key) { return ability.trigger(key); },
     toggleRagdoll,
-    triggerFlash() { cameraRig.triggerFlash(0.85); },
     setAim(yaw, pitchDeg) { V.aim.yaw = yaw; V.aim.pitch = clamp(pitchDeg, -89, 89); },
     setShoulder(s) { cameraRig.setShoulder(s); syncUI(); },
     setVmOffset(axis, v) { cameraRig.setVmOffset(axis, v); syncUI(); },
     setVmFov(v) { cameraRig.setVmFov(v); syncUI(); },
     setEyeSquint,
-    fireOnce() { V.triggerHeld = true; setTimeout(() => { V.triggerHeld = false; }, 60); },
     teleport(x, z) { sim.state.pos.set(x, groundHeightAt(x, z), z); sim.state.vel.set(0, 0, 0); anim.setBodyYaw(V.aim.yaw); },
     snapshot() {
       const eff = cameraRig.effectiveMode();
@@ -897,8 +836,8 @@ export function startViewer() {
         friendFoe: V.friendFoe,
         boost: V.boost,
         sockets: V.sockets,
+        hitgroupsDebug: V.hitgroups,
         ramp: V.ramp,
-        playerEffects: V.playerEffects,
         occluded: V.occluded,
         ragdolled: anim.ragdolled,
         ragdollSeed: anim.state.ragdollSeed,
@@ -907,13 +846,20 @@ export function startViewer() {
         eyeImpulse: anim.state.eyeImpulse ?? 0,
         position: sim.state.pos.toArray(),
         activeBones: anim.state.ragdollChunks.length,
-        weapon: { category: weapon.category, ammo: weapon.state.ammoInMag, action: actionLabel(), side: weapon.side, lock: weapon.state.swap.lock },
-        movement: {
-          preset: presetRef.current, speed: Math.hypot(sim.state.vel.x, sim.state.vel.z), tagFactor: sim.state.tagFactor,
-          recoilResetMs: sim.recoilResetMs, subtickMoves: sim.state.stats.subtickMoves, ticks: sim.state.stats.ticks,
-          subtickShots: sim.state.stats.subtickShots, ragdolled: anim.ragdolled,
+        ability: {
+          action: ability.action,
+          label: ability.activeLabel(),
+          guard: ability.state.guard.held,
+          castSeq: ability.state.castSeq,
         },
-        lastShot: V.lastShot,
+        movement: {
+          preset: presetRef.current,
+          speed: Math.hypot(sim.state.vel.x, sim.state.vel.z),
+          tagFactor: sim.state.tagFactor,
+          subtickMoves: sim.state.stats.subtickMoves,
+          ticks: sim.state.stats.ticks,
+          ragdolled: anim.ragdolled,
+        },
         vm: { fov: cameraRig.state.vm.fov, x: cameraRig.state.vm.x, y: cameraRig.state.vm.y, z: cameraRig.state.vm.z, hand: cameraRig.state.vm.hand },
         hitgroups: getHitgroups(rig).map((h) => ({ group: h.group, r: +h.r.toFixed(3), ay: +h.a.y.toFixed(3), by: +h.b.y.toFixed(3) })),
         render: { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles },

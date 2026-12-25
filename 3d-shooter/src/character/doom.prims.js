@@ -91,10 +91,6 @@ export const DOOM_MATERIALS = {
   gold: { bucket: 'character', surface: 'goldOrnament', tint: [0.92, 0.66, 0.20], metallicScale: 0.92, roughnessScale: 1.20, normalScale: 0.6, specMul: 0.22, uvScale: [2.2, 2.2] },
   brass: { bucket: 'character', surface: 'goldPlate', tint: [0.86, 0.60, 0.18], metallicScale: 0.90, roughnessScale: 1.20, normalScale: 0.6, specMul: 0.24, uvScale: [1.6, 1.6] },
   emerald: { bucket: 'character', surface: 'arcaneEmerald', tint: [0.9, 1.0, 0.92], emissiveColor: [0.017, 1.0, 0.145], emissiveGain: 3.5, uvScale: [1.6, 1.6], normalScale: 0.5 },
-  // 3P test weapon prop (weapon shader bucket)
-  gunMetal: { bucket: 'weapon', surface: 'darkSteel', tint: [0.36, 0.40, 0.47], normalScale: 0.6, specMul: 0.16, uvScale: [1.5, 1.5] },
-  gunDark: { bucket: 'weapon', surface: 'darkSteel', tint: [0.20, 0.22, 0.27], normalScale: 0.6, specMul: 0.14, uvScale: [1.6, 1.6] },
-  gunAccent: { bucket: 'weapon', surface: 'goldPlate', tint: [0.82, 0.62, 0.28], normalScale: 0.6, specMul: 0.20, uvScale: [1.2, 1.2] },
 };
 
 // ---------------------------------------------------------------------------

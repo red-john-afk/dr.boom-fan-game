@@ -1,11 +1,11 @@
 // 3d-shooter/src/core/cameraRig.js
 // F5 perspective state machine hooks: FIRST_PERSON, THIRD_PERSON_BACK, THIRD_PERSON_FRONT, FREE_CAM.
-// - 1P: hide 3P head/upper torso, keep visible 1P legs, isolated viewmodel camera (depth [0.0, 0.1]),
-//   configurable viewmodel_fov 60-68, CS-style offsets, hand-swap side, zero idle sway bob.
+// - 1P Hands / Gauntlets Pass: hide 3P head/upper torso, keep visible 1P legs, isolated viewmodel camera
+//   (depth [0.0, 0.1]), configurable viewmodel_fov 60-68, offsets, zero idle sway bob. Renders BOTH
+//   unarmed hands / forearms / powers. No guns, no barrels.
 // - 3P: spring-arm raycast (4.0 m default, instant inward snap, smooth outward lerp, pass-through ignored,
 //   forced to 1P inside a solid wall), shoulder offset left/center/right (0.45 m X, 0.15 m Y),
-//   parallax aim convergence tracing bullets strictly from the ~88.9% eye pivot.
-// - player_effects gates intrusive HUD dirt/fire overlays; flashbang/blind stays bound to the eye pivot.
+//   aim ray kept on the ~88.9% eye pivot for inspection.
 
 import * as THREE from 'three';
 import { CAMERA_STATE, F5_CYCLE, STENCIL } from './constants.js';
@@ -139,9 +139,9 @@ export function createCameraRig(opts = {}) {
     const baseY = pl.baseY ?? -0.17;
     const baseZ = pl.baseZ ?? -0.52;
     let x = baseX + off.x, y = baseY + off.y, z = baseZ + off.z;
-    let rx = 0, ry = Math.PI, rz = 0; // face away from the camera (viewmodel local +Z = muzzle direction)
+    let rx = 0, ry = Math.PI, rz = 0; // hands authored in camera space, facing away from the camera
     if (vmState) {
-      // minimal 1P weapon inertia / strafe tilt (no idle sway bob)
+      // minimal 1P hand inertia / strafe tilt and cast recoil (no idle sway bob)
       const strafeTilt = clamp(-vmState.strafe * 0.012, -0.07, 0.07);
       const kick = vmState.kick || 0;
       const dip = vmState.dip || 0;
@@ -231,7 +231,7 @@ export function createCameraRig(opts = {}) {
       worldCamera.position.copy(_pivot).addScaledVector(_dir, state.armCurrent);
       worldCamera.rotation.set(pitch * 0.55, yaw + Math.PI, 0, 'YXZ');
       worldCamera.updateMatrixWorld(true);
-      // Parallax aim convergence: crosshair center ray -> world point -> eye-origin bullet ray
+      // Parallax aim convergence: screen centre ray -> world point -> eye-pivot aim ray
       const camDir = new THREE.Vector3(0, 0, -1).applyQuaternion(worldCamera.quaternion);
       const target = worldCamera.position.clone().addScaledVector(camDir, AIM.convergenceDistance);
       state.aimRay.origin.copy(eye);
@@ -250,7 +250,7 @@ export function createCameraRig(opts = {}) {
       _target.set(input.position.x, input.position.y + H * 0.56, input.position.z).addScaledVector(rightH, sx * 0.45);
       worldCamera.lookAt(_target);
       worldCamera.updateMatrixWorld(true);
-      // Inspection view: bullet ray stays eye-origin along the aim direction.
+      // Inspection view: aim ray stays eye-origin along the aim direction.
       state.aimRay.origin.copy(eye);
       state.aimRay.dir.copy(_fwd).normalize();
       state.aimRay.camOrigin.copy(worldCamera.position);

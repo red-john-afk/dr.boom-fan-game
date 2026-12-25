@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>3D Roster Pipeline — Hero Viewer (Prompt 2: Spider-Man — Tom Holland)</title>
+  <title>3D Hero Showcase — Unarmed Superhero Character Viewer</title>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="./src/viewer/viewer.css" />
   <script type="importmap">
@@ -16,14 +16,11 @@
 </head>
 <body>
   <canvas id="viewer-canvas" tabindex="0"></canvas>
-  <div id="fx-dirt" aria-hidden="true"></div>
-  <div id="fx-flash" aria-hidden="true"></div>
-  <div id="reticle" aria-hidden="true"><span class="reticle__dot"></span></div>
   <div id="error-banner" role="alert"></div>
 
   <header id="hud-top">
     <div class="brand">
-      <span class="brand__tag">3D ROSTER</span>
+      <span class="brand__tag">3D ROSTER · UNARMED SHOWCASE</span>
       <span class="brand__title" id="brand-title">SPIDER-MAN (TOM HOLLAND) · PROMPT 2</span>
     </div>
     <div class="chips">
@@ -42,30 +39,30 @@
     </div>
     <div class="panel__body">
       <table class="keys">
-        <tr><td><kbd>F5</kbd> / <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></td><td>Cycle perspective: 1P → 3P back → 3P front → free cam</td></tr>
+        <tr><td><kbd>F5</kbd> / <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></td><td>Cycle perspective: 1P hands → 3P back → 3P front → free cam</td></tr>
         <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td><td>Move (fixed 128 Hz sim, subtick inputs)</td></tr>
         <tr><td><kbd>Space</kbd></td><td>Jump</td></tr>
-        <tr><td><kbd>C</kbd> / <kbd>Ctrl</kbd></td><td>Hold to crouch (1.35 m = 75% capsule)</td></tr>
+        <tr><td><kbd>C</kbd> / <kbd>Ctrl</kbd></td><td>Hold to crouch</td></tr>
         <tr><td>RMB drag</td><td>Aim yaw / pitch (clamped −89°…+89°)</td></tr>
-        <tr><td>LMB</td><td>Fire test burst (subtick shot, eye-pivot ray)</td></tr>
-        <tr><td><kbd>R</kbd></td><td>Reload (mag-out / mag-in / bolt, ammo-fill synced)</td></tr>
-        <tr><td><kbd>G</kbd></td><td>Melee combo (press again to chain)</td></tr>
-        <tr><td><kbd>T</kbd></td><td>Inspect (interruptible, upper-body only)</td></tr>
-        <tr><td><kbd>H</kbd> hold / release</td><td>Throw charge / release</td></tr>
-        <tr><td><kbd>B</kbd></td><td>Hand swap (with re-equip lock)</td></tr>
+        <tr><td>LMB / <kbd>P</kbd>-button</td><td>Power / Cast (palm or web-cast)</td></tr>
+        <tr><td><kbd>G</kbd></td><td>Strike / Melee combo (tap again to chain)</td></tr>
+        <tr><td><kbd>Q</kbd> hold</td><td>Guard</td></tr>
+        <tr><td><kbd>F</kbd></td><td>Dash</td></tr>
+        <tr><td><kbd>T</kbd></td><td>Inspect / Emote (upper body only)</td></tr>
+        <tr><td><kbd>I</kbd></td><td>Idle (clear actions)</td></tr>
         <tr><td><kbd>X</kbd></td><td>Ragdoll handoff test / restore</td></tr>
-        <tr><td><kbd>P</kbd></td><td>Turntable toggle</td></tr>
         <tr><td><kbd>V</kbd></td><td>Show / hide VFX sockets</td></tr>
+        <tr><td><kbd>P</kbd></td><td>Turntable toggle</td></tr>
         <tr><td>Wheel (free cam)</td><td>Orbit zoom</td></tr>
       </table>
       <p class="note" id="boot-status">pre-baking procedural textures…</p>
-      <p class="note">Eye / camera pivot: 1.60 m (88.9% of 1.80 m) · ground Y = 0.00 m · 1 unit = 1 m · +Z front.</p>
+      <p class="note">Unarmed showcase: every hero uses bare hands, gauntlets, fists or signature powers. Ground Y = 0.00 m · 1 unit = 1 m · +Z front.</p>
     </div>
   </aside>
 
   <aside id="panel" class="panel panel--right">
     <div class="panel__head">
-      <h2>SHOWCASE CONTROLS</h2>
+      <h2>CHARACTER INSPECTION</h2>
       <button id="panel-toggle" class="ghost-btn" type="button" title="Collapse">–</button>
     </div>
     <div class="panel__body">
@@ -78,6 +75,21 @@
             <option value="doom">Doctor Doom (Prompt 1)</option>
             <option value="mannequin">Foundation Mannequin (Prompt 0)</option>
           </select>
+        </div>
+      </section>
+
+      <section>
+        <h3>Pose / Action</h3>
+        <div class="row row--wrap">
+          <button id="btn-idle" class="btn btn--sm" type="button">Idle</button>
+          <button id="btn-power" class="btn btn--sm" type="button">Power Pose</button>
+          <button id="btn-strike" class="btn btn--sm" type="button">Melee / Strike</button>
+          <button id="btn-guard" class="btn btn--sm btn--toggle" type="button">Guard</button>
+          <button id="btn-dash" class="btn btn--sm" type="button">Dash</button>
+          <button id="btn-crouch" class="btn btn--sm btn--toggle" type="button">Crouch</button>
+          <button id="btn-jump" class="btn btn--sm" type="button">Jump</button>
+          <button id="btn-emote" class="btn btn--sm" type="button">Inspect / Emote</button>
+          <button id="btn-ragdoll" class="btn btn--sm btn--danger" type="button">Ragdoll (X)</button>
         </div>
       </section>
 
@@ -98,6 +110,7 @@
         <div class="readout" id="dbg-arm">Spring arm 4.00 / 4.00 m</div>
         <div class="readout">Forced 1P: <span id="dbg-forced">—</span> · Occlusion: <span id="dbg-occluded">visible</span></div>
         <div class="readout" id="dbg-rm">eye pivot 88.9% (1.60 m)</div>
+        <label class="check"><input type="checkbox" id="chk-aimray" /> Show eye-pivot aim ray</label>
       </section>
 
       <section>
@@ -108,7 +121,7 @@
             <option value="studio">Studio Neutral</option>
             <option value="noon">Hard Noon</option>
             <option value="dusk">Dusk Rim</option>
-            <option value="night">Cold Night</option>
+            <option value="night">Cold Night (deep metallic contrast)</option>
           </select>
         </div>
         <div class="row row--compact">
@@ -126,93 +139,57 @@
             <option value="off">Off</option>
           </select>
         </div>
-        <label class="check"><input type="checkbox" id="chk-boost" /> boostPlayerContrast (r_player_visibility_mode)</label>
+        <label class="check"><input type="checkbox" id="chk-boost" /> Boost contrast (r_player_visibility_mode)</label>
         <label class="check"><input type="checkbox" id="chk-sockets" /> Show VFX sockets</label>
+        <label class="check"><input type="checkbox" id="chk-hitgroups" /> Hitgroup debug cages</label>
       </section>
 
       <section id="sec-squint">
         <h3>Spider-Man eyeSquint (0.0 wide → 1.0 squint)</h3>
         <div class="slider"><label for="rng-squint">eyeSquint</label><input id="rng-squint" type="range" min="0" max="1" step="0.01" value="0" /><span id="val-squint">0.00</span></div>
-        <p class="note">Morph hook: slides the lens iris shutter blades inward. Firing adds a 0.0 → 0.75 → 0.25 impulse.</p>
+        <p class="note">Morph hook: slides the lens iris shutter blades inward. Power / Cast adds a 0.0 → 0.75 → 0.25 impulse.</p>
       </section>
 
       <section>
-        <h3>1P viewmodel (viewmodel_fov 60–68)</h3>
+        <h3>1P Hands / Gauntlets Pass (FOV 60–68)</h3>
         <div class="slider"><label for="rng-vmfov">FOV</label><input id="rng-vmfov" type="range" min="60" max="68" step="0.5" value="60" /><span id="val-vmfov">60°</span></div>
         <div class="slider"><label for="rng-vmx">Offset X [-2.5, 2.5]</label><input id="rng-vmx" type="range" min="-2.5" max="2.5" step="0.05" value="1" /><span id="val-vmx">1.00</span></div>
         <div class="slider"><label for="rng-vmy">Offset Y [-2, 2]</label><input id="rng-vmy" type="range" min="-2" max="2" step="0.05" value="1" /><span id="val-vmy">1.00</span></div>
         <div class="slider"><label for="rng-vmz">Offset Z [-2, 2]</label><input id="rng-vmz" type="range" min="-2" max="2" step="0.05" value="-1" /><span id="val-vmz">-1.00</span></div>
         <div class="row row--compact">
           <button id="btn-vm-reset" class="btn btn--sm" type="button">RESET OFFSETS</button>
-          <button id="btn-swap" class="btn btn--sm" type="button">SWAP HAND (B)</button>
         </div>
-        <div class="readout"><span id="vm-hand-text">hand: RIGHT</span> · <span id="vm-lock-text">swap ready</span></div>
-        <div class="readout">Isolated pass depth range <span id="dbg-vm-pass">depth [0.0, 0.1]</span> · zero idle sway bob</div>
+        <div class="readout">Both unarmed hands / forearms / powers · isolated pass depth <span id="dbg-vm-pass">depth [0.0, 0.1]</span> · zero idle sway bob</div>
       </section>
 
       <section>
-        <h3>AnimGraph 2 actions (upper-body layer)</h3>
-        <div class="row row--compact">
-          <label class="label" for="sel-weapon">Weapon</label>
-          <select id="sel-weapon">
-            <option value="rifle">rifle (Test Carbine)</option>
-            <option value="pistol">pistol (Test Sidearm)</option>
-            <option value="heavy">heavy (Test LMG)</option>
-            <option value="none">none (unarmed)</option>
-          </select>
-        </div>
-        <div class="row row--wrap">
-          <button id="btn-deploy" class="btn btn--sm" type="button">Deploy</button>
-          <button id="btn-reload" class="btn btn--sm" type="button">Reload (R)</button>
-          <button id="btn-fire" class="btn btn--sm" type="button">Hold Fire</button>
-          <button id="btn-melee" class="btn btn--sm" type="button">Melee (G)</button>
-          <button id="btn-inspect" class="btn btn--sm" type="button">Inspect (T)</button>
-          <button id="btn-throw" class="btn btn--sm" type="button">Hold Throw (H)</button>
-          <button id="btn-ragdoll" class="btn btn--sm btn--danger" type="button">Ragdoll (X)</button>
-        </div>
-      </section>
-
-      <section>
-        <h3>Movement / ballistics preset</h3>
+        <h3>Movement / posture test</h3>
         <div class="row row--compact">
           <label class="label" for="sel-preset">Preset</label>
           <select id="sel-preset">
-            <option value="cs2">CS2 Momentum (accel 5.5, air 12, 200 ms)</option>
-            <option value="valorant">Valorant Snappy (6.75 m/s, 375 ms)</option>
+            <option value="cs2">Slide Momentum (accel 5.5, air 12)</option>
+            <option value="snappy">Snappy Accel (6.75 m/s, 38 ms)</option>
           </select>
         </div>
-        <label class="check"><input type="checkbox" id="chk-ramp" /> Ramp + plateau (uneven ground IK)</label>
+        <label class="check"><input type="checkbox" id="chk-ramp" /> Ramp + plateau (uneven ground foot IK)</label>
         <div class="row row--compact">
           <button id="btn-tag-direct" class="btn btn--sm" type="button">Tag: direct</button>
-          <button id="btn-tag-wallbang" class="btn btn--sm" type="button">Tag: wallbang</button>
+          <button id="btn-tag-heavy" class="btn btn--sm" type="button">Tag: heavy</button>
         </div>
         <div class="readout"><span id="stat-speed">0.00 m/s</span></div>
-        <div class="readout"><span id="stat-tag">1.000</span> · recoil reset <span id="stat-recoil">200 ms</span></div>
+        <div class="readout"><span id="stat-tag">1.000</span> · speed tag factor</div>
         <div class="readout"><span id="stat-subticks">moves 0</span></div>
-        <div class="readout"><span id="stat-recoilval">recoil 0.00°</span></div>
         <div class="readout"><span id="stat-pos">pos 0,0,0</span></div>
         <div class="readout"><span id="stat-ground">ground 0.00 m</span></div>
-      </section>
-
-      <section>
-        <h3>Screen effects</h3>
-        <label class="check"><input type="checkbox" id="chk-effects" checked /> player_effects (gates dirt/fire overlays)</label>
-        <div class="row row--compact">
-          <button id="btn-flash" class="btn btn--sm" type="button">Flashbang test (eye pivot)</button>
-        </div>
-        <label class="check"><input type="checkbox" id="chk-aimray" /> Show eye-pivot aim ray</label>
       </section>
     </div>
   </aside>
 
   <footer id="hud-bottom">
-    <div class="hud-cell"><span class="hud-label">WEAPON</span><span id="hud-weapon">—</span></div>
-    <div class="hud-cell"><span class="hud-label">AMMO</span><span id="hud-ammo">—</span></div>
-    <div class="ammo-track" aria-hidden="true"><div id="ammo-fill" class="ammo-fill"></div></div>
-    <div class="hud-cell hud-cell--wide"><span class="hud-label">ACTION</span><span id="hud-action">READY</span></div>
-    <div class="hud-cell"><span class="hud-label">HAND</span><span id="hud-hand">hand RIGHT</span></div>
-    <div class="hud-cell hud-cell--wide"><span class="hud-label">LAST SHOT</span><span id="hud-shot">no shots yet</span></div>
-    <div class="hud-cell hud-cell--wide"><span class="hud-label">BALLISTICS</span><span id="hud-dmg">dmg@30m: —</span></div>
+    <div class="hud-cell"><span class="hud-label">HERO</span><span id="hud-hero">—</span></div>
+    <div class="hud-cell"><span class="hud-label">ACTION</span><span id="hud-action">IDLE</span></div>
+    <div class="hud-cell"><span class="hud-label">POSTURE</span><span id="hud-posture">grounded</span></div>
+    <div class="hud-cell"><span class="hud-label">CAMERA</span><span id="hud-cam">THIRD_PERSON_FRONT</span></div>
     <div class="hud-cell hud-cell--wide hud-msg" id="hud-msg"></div>
   </footer>
 

@@ -1,12 +1,12 @@
 // 3d-shooter/src/core/movement.js
 // Fixed-tick (128 Hz) kinematic simulation decoupled from animation.
-// Swappable presets: CS2 Momentum (accelerate/friction slide, counter-strafe) and Valorant Snappy (uniform 6.75 m/s).
-// Supports subtick_moves (fractional timestamps inside fixed ticks), tagging, recoil reset timing.
+// Swappable presets: Slide Momentum (accelerate/friction slide, counter-strafe) and Snappy Accel (uniform 6.75 m/s).
+// Supports subtick_moves (fractional timestamps inside fixed ticks) and impact tagging. Unarmed: no shots, no recoil.
 
 import * as THREE from 'three';
 import { MOVEMENT_PRESETS } from './config.js';
 import { CAPSULE, FIXED_HZ } from './constants.js';
-import { clamp, clamp01 } from './textures.js';
+import { clamp01 } from './textures.js';
 
 export { MOVEMENT_PRESETS };
 
@@ -28,21 +28,16 @@ export function createMovementSim(opts = {}) {
     onGround: true,
     crouchBlend: 0,
     crouchHeld: false,
-    weaponCategory: opts.weaponCategory || 'rifle',
     tagFactor: 1.0,
     tag: { time: 0, active: false, kind: 'direct', strength: 1, ramp: 0, remaining: 0 },
     time: 0,
     tick: 0,
     accumulator: 0,
-    recoil: { pitch: 0, yaw: 0, hold: 0 },
     input: { wishDir: { x: 0, z: 0 }, crouch: false },
     pendingMoves: [],
-    pendingShots: [],
     pendingJump: null,
-    stats: { subtickMoves: 0, subtickShots: 0, ticks: 0, ticksWithSubMoves: 0, tags: 0 },
+    stats: { subtickMoves: 0, ticks: 0, ticksWithSubMoves: 0, tags: 0 },
     lastTickSub: false,
-    onShot: opts.onShot || null,
-    shotCount: 0,
   };
   state.pos.y = groundHeightAt(state.pos.x, state.pos.z);
 
@@ -54,8 +49,7 @@ export function createMovementSim(opts = {}) {
   }
 
   function getMaxSpeed() {
-    const base = preset.runSpeeds[state.weaponCategory] ?? preset.runSpeeds.rifle;
-    return base * (1 - state.crouchBlend * (1 - preset.crouchSpeedScale)) * state.tagFactor;
+    return preset.runSpeed * (1 - state.crouchBlend * (1 - preset.crouchSpeedScale)) * state.tagFactor;
   }
 
   function capsuleHeight() {
@@ -86,12 +80,6 @@ export function createMovementSim(opts = {}) {
     state.pendingJump = { frac: frac == null ? subtickFrac() : clamp01(frac) };
   }
 
-  function queueShot({ frac = null, payload = {} } = {}) {
-    const f = frac == null ? subtickFrac() : clamp01(frac);
-    state.pendingShots.push({ frac: f, payload });
-    state.stats.subtickShots++;
-  }
-
   function setInput({ wishDir, crouch = false } = {}) {
     state.input.wishDir.x = wishDir?.x || 0;
     state.input.wishDir.z = wishDir?.z || 0;
@@ -110,7 +98,7 @@ export function createMovementSim(opts = {}) {
     state.tag.active = true;
     state.stats.tags++;
     if (tg.model === 'power') {
-      const impair = (kind === 'wallbang' ? tg.wallbangImpair : tg.directImpair) * state.tag.strength;
+      const impair = (kind === 'heavy' ? tg.heavyImpair : tg.directImpair) * state.tag.strength;
       state.tagFactor = Math.min(state.tagFactor, 1 - impair);
     }
   }
@@ -122,16 +110,16 @@ export function createMovementSim(opts = {}) {
       return;
     }
     state.tag.time += dt;
-    if (tg.model === 'valorant') {
+    if (tg.model === 'snappy') {
       if (state.tag.kind === 'direct') {
         // 70% direct: instant retained speed 0.70
         const target = tg.directRetain;
         state.tagFactor += (target - state.tagFactor) * Math.min(1, dt / 0.04);
       } else {
-        // 25% wallbang: ramped from 1.0 down to 0.75 across rampMs
+        // 25% heavy: ramped from 1.0 down to 0.75 across rampMs
         const r = clamp01((state.tag.time * 1000) / tg.rampMs);
         state.tag.ramp = r;
-        const target = 1 - tg.wallbangSlow * r;
+        const target = 1 - tg.heavySlow * r;
         state.tagFactor += (target - state.tagFactor) * Math.min(1, dt / 0.04);
       }
     }
@@ -140,28 +128,6 @@ export function createMovementSim(opts = {}) {
       state.tag.active = false;
       state.tagFactor += (1 - state.tagFactor) * Math.min(1, dt / (tg.decayMs / 1000));
     }
-  }
-
-  // --- recoil (reset timing depends on preset: CS2 200 ms / Valorant 375 ms) ---
-  function addRecoil(pitchDeg, yawDeg = 0) {
-    state.recoil.pitch += pitchDeg;
-    state.recoil.yaw += yawDeg;
-    state.recoil.hold = preset.recoilResetMs / 1000;
-  }
-
-  function updateRecoil(dt) {
-    if (state.recoil.hold > 0) {
-      state.recoil.hold -= dt;
-    } else {
-      const k = Math.exp(-dt / 0.05);
-      state.recoil.pitch *= k;
-      state.recoil.yaw *= k;
-      if (Math.abs(state.recoil.pitch) < 0.001) state.recoil.pitch = 0;
-      if (Math.abs(state.recoil.yaw) < 0.001) state.recoil.yaw = 0;
-    }
-  }
-  function resetRecoil() {
-    state.recoil.pitch = 0; state.recoil.yaw = 0; state.recoil.hold = 0;
   }
 
   // --- per-tick movement -----------------------------------------------------
@@ -251,7 +217,7 @@ export function createMovementSim(opts = {}) {
     const moves = state.pendingMoves.length ? state.pendingMoves.sort((a, b) => a.frac - b.frac) : null;
     const jump = state.pendingJump;
     state.pendingJump = null;
-    state.lastTickSub = !!(moves || state.pendingShots.length);
+    state.lastTickSub = !!moves;
     if (moves) state.stats.ticksWithSubMoves++;
 
     if (moves && moves.length > 0) {
@@ -278,17 +244,6 @@ export function createMovementSim(opts = {}) {
     }
 
     updateTag(dt);
-    updateRecoil(dt);
-
-    // Process shots queued with fractional timestamps (chronological order).
-    if (state.pendingShots.length) {
-      state.pendingShots.sort((a, b) => a.frac - b.frac);
-      while (state.pendingShots.length) {
-        const shot = state.pendingShots.shift();
-        state.shotCount++;
-        if (state.onShot) state.onShot(shot.payload, { tick: state.tick, frac: shot.frac, time: state.time });
-      }
-    }
   }
 
   function advance(dt) {
@@ -313,8 +268,6 @@ export function createMovementSim(opts = {}) {
     out.eyeHeight = eyeHeight();
     out.maxSpeed = getMaxSpeed();
     out.tagFactor = state.tagFactor;
-    out.recoilPitch = state.recoil.pitch;
-    out.recoilYaw = state.recoil.yaw;
     return out;
   }
 
@@ -324,15 +277,11 @@ export function createMovementSim(opts = {}) {
     get fixedDt() { return fixedDt; },
     get tickHz() { return tickHz; },
     setPreset,
-    setWeaponCategory(cat) { state.weaponCategory = cat; },
     setInput,
     queueMove,
     queueJump,
-    queueShot,
     subtickFrac,
     applyTag,
-    addRecoil,
-    resetRecoil,
     advance,
     copyKinematics,
     getMaxSpeed,
@@ -340,7 +289,6 @@ export function createMovementSim(opts = {}) {
     eyeHeight,
     getEyePosition,
     groundHeightAt,
-    get recoilResetMs() { return preset.recoilResetMs; },
   };
 }
 

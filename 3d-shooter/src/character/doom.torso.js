@@ -1,13 +1,13 @@
 // 3d-shooter/src/character/doom.torso.js
 // Doctor Doom torso stack: Torso_Group (wool tunic, segmented cuirass, plated lames, gorget,
 // embossed gold clavicle medallions + 7-link sagging chain), Neck, Spine bridge and Hips
-// (thick leather belt, brass buckle, tassets, 2 right-hip ammo pouches, left-hip pistol holster).
+// (thick dark-brown leather belt, brass buckle, armored tassets). Unarmed: no holster, no pouches.
 
 import * as THREE from 'three';
 import { ZONE } from '../core/textures.js';
-import { createBatchSet, paramSurface, facet, xform, aimQuat, normalQuat } from '../core/geoBatch.js';
+import { createBatchSet, paramSurface, xform, aimQuat, normalQuat } from '../core/geoBatch.js';
 import {
-  HPI, box, cyl, sph, torus, lathe, table, extrudePoly, roundedPlate, ringPlate, mix, sstep,
+  HPI, box, cyl, sph, torus, lathe, table, roundedPlate, ringPlate, mix, sstep,
 } from './doom.prims.js';
 
 const TUNIC_KNOTS = [[0, 0.150, 0.112], [0.35, 0.176, 0.130], [0.62, 0.196, 0.140], [0.85, 0.192, 0.128], [1, 0.112, 0.098]];
@@ -119,13 +119,6 @@ function buildNeckAndSpine(rig) {
   S.flush(rig, rig.bones.Spine, { name: 'Waist', zone: ZONE.CLOTH, hideFP: true, rim: true, bucket: 'torso' });
 }
 
-function beltFrame(psi) {
-  const rx = 0.172, rz = 0.130;
-  const p = new THREE.Vector3(Math.sin(psi) * rx, 0, 0.004 + Math.cos(psi) * rz);
-  const n = new THREE.Vector3(Math.sin(psi) * rz, 0, Math.cos(psi) * rx).normalize();
-  return { p, n, q: normalQuat([n.x, 0, n.z]) };
-}
-
 function buildHips(rig) {
   const B = createBatchSet(rig.materials);
 
@@ -164,31 +157,6 @@ function buildHips(rig) {
       const rx = mix(0.186, 0.178, v), rz = mix(0.140, 0.132, v);
       return [rx * Math.sin(psi), mix(-0.100, -0.004, v), 0.004 + rz * Math.cos(psi)];
     }));
-  }
-
-  // Two rectangular leather ammo pouches on the RIGHT hip (character right = -X)
-  for (const psi of [-0.82, -1.42]) {
-    const f = beltFrame(psi);
-    const M = new THREE.Matrix4().compose(f.p.clone().addScaledVector(f.n, 0.020), f.q, new THREE.Vector3(1, 1, 1));
-    B.add('leather', extrudePoly([[-0.029, -0.040], [0.029, -0.040], [0.031, 0.038], [-0.031, 0.038]], 0.032, 0.005), M.clone().multiply(new THREE.Matrix4().makeTranslation(0, -0.028, -0.016)));
-    B.add('leather', roundedPlate(0.064, 0.042, 0.008, 0.008, 0.002), M.clone().multiply(new THREE.Matrix4().makeTranslation(0, -0.010, 0.016)));
-    B.add('brass', sph(0.0046, 8, 6), M.clone().multiply(new THREE.Matrix4().makeTranslation(0, -0.020, 0.027)));
-  }
-
-  // Fitted leather pistol holster + holstered sidearm on the LEFT hip (+X)
-  {
-    const f = beltFrame(1.32);
-    const tilt = new THREE.Matrix4().makeRotationX(-0.26);
-    const M = new THREE.Matrix4().compose(f.p.clone().addScaledVector(f.n, 0.026), f.q, new THREE.Vector3(1, 1, 1)).multiply(tilt);
-    const off = (x, y, z) => M.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z));
-    B.add('leather', extrudePoly([[-0.032, 0.040], [0.035, 0.040], [0.043, 0.008], [0.036, -0.062], [0.022, -0.112], [-0.026, -0.106], [-0.038, -0.020]], 0.040, 0.006), off(0, -0.030, -0.020));
-    B.add('leather', box(0.074, 0.014, 0.012), off(0, 0.012, 0.024));
-    // holstered pistol: slide + beavertail + grip
-    B.add('plateSteel', box(0.024, 0.030, 0.092), off(0.002, 0.060, -0.004));
-    B.add('plateSteel', box(0.018, 0.020, 0.050), off(0.002, 0.062, 0.052));
-    B.add('plateSteel', box(0.023, 0.066, 0.034), off(-0.010, 0.024, -0.046));
-    B.add('plateSteel', box(0.026, 0.014, 0.030), off(0.002, 0.078, -0.040));
-    B.add('brass', sph(0.0045, 8, 6), off(0.002, 0.070, 0.062));
   }
 
   B.flush(rig, rig.bones.Hips, { name: 'Hips', zone: ZONE.HARD, hideFP: false, rim: true, bucket: 'torso' });

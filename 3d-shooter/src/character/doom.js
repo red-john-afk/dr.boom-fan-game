@@ -13,13 +13,13 @@ import { buildDoomHead } from './doom.head.js';
 import { buildDoomTorso } from './doom.torso.js';
 import { buildDoomLimbs } from './doom.limbs.js';
 import { buildDoomCloth, attachDoomSockets } from './doom.cloth.js';
-import { buildDoomWeapon3P, buildDoomViewmodel } from './doom.rigs.js';
+import { buildDoomViewmodel } from './doom.rigs.js';
 
-// Signature AnimGraph 2 hooks:
+// Signature AnimGraph 2 hooks (unarmed: steel gauntlets + emerald palm energy):
 //  - heavy commanding 8-way stride (longer stride, weighted footfalls, boot foot IK on slopes)
 //  - subtle breathing shoulder rise, majestic upright idle
 //  - dramatic turn-in-place step past 65 deg
-//  - palm-forward arcane fire kick + cloak flare opposite shot velocity
+//  - palm-forward arcane power cast kick + cloak flare opposite push direction
 //  - counter-strafe cape whip + head dip
 export const DOOM_ANIM_STYLE = Object.freeze({
   strideAmpScale: 0.92,
@@ -45,7 +45,6 @@ export function createDoctorDoom(opts = {}) {
     faction: opts.faction || 'ENEMY',
     materialDefs: DOOM_MATERIALS,
     profile: opts.profile || 'menu_showcase',
-    weaponProfile: '3P_worldmodel',
     // Broader shoulder joints (0.105 H = 0.1974 m) so the pauldron line lands on the 0.56 m span.
     dimsOverride: { shoulderX: 0.105 * DOOM_HEIGHT, eyeHeight: 0.889 * DOOM_HEIGHT },
     hitgroups: doomHitgroups,
@@ -53,13 +52,12 @@ export function createDoctorDoom(opts = {}) {
   });
 
   buildDoomHead(rig);       // Head_Group: faceted mask, hood, eyes, recessed cavities
-  buildDoomTorso(rig);      // Torso_Group / Neck / Spine / Hips: tunic, cuirass, medallions, chain, belt, holster
+  buildDoomTorso(rig);      // Torso_Group / Neck / Spine / Hips: tunic, cuirass, medallions, chain, belt, buckle
   buildDoomLimbs(rig);      // Arm_L / Arm_R / Leg_L / Leg_R: plate armor, gauntlets, sabatons
   buildDoomCloth(rig);      // Garment_Dynamic: cowl folds, cape yoke, couch drapes, multi-chain cloak + tabard
   attachDoomSockets(rig);   // VFX_Sockets: palm emitters + additive glow sprites
 
-  rig.weapon3P = buildDoomWeapon3P(rig);
-  rig.viewmodel = buildDoomViewmodel(rig);
+  rig.viewmodel = buildDoomViewmodel(rig); // 1P Hands / Gauntlets Pass: both steel gauntlets, emerald palms
 
   rig.heroInfo = {
     id: 'doom',

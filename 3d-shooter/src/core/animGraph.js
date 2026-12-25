@@ -1,14 +1,12 @@
 // 3d-shooter/src/core/animGraph.js
-// Shared layered AnimGraph 2 controller (bottom-to-top evaluation):
-//   1. Base locomotion (lower body)  2. Upper-body action layer (masked above Spine1)
-//   3. Procedural additive layer     4. Final IK pass (two-bone feet + hands)
-//   5. Deterministic ragdoll handoff
-// Completely decoupled from physics: reads velocity / isGrounded / crouchBlend / weaponState / aimPitch / aimYaw.
+// Shared layered AnimGraph 2 controller (bottom-to-top evaluation), UNARMED superhero showcase:
+//   1. Base locomotion (lower body + relaxed arms)  2. Unarmed upper-body ability layer (masked above Spine1)
+//   3. Procedural additive layer  4. Final IK pass (two-bone foot grounding)
+//   5. Deterministic ragdoll handoff (garments stay attached and slump to the floor)
+// Completely decoupled from physics: reads velocity / onGround / crouchBlend / abilityState / aimPitch / aimYaw.
 
 import * as THREE from 'three';
-import { CAPSULE } from './constants.js';
 import { clamp, clamp01, sstep, mix, wrapPi } from './textures.js';
-import { WEAPON_CATEGORIES } from './weaponState.js';
 
 const D2R = Math.PI / 180;
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -16,14 +14,65 @@ const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vect
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _q4 = new THREE.Quaternion();
 const _e1 = new THREE.Euler();
 
-export const CATEGORY_POSES = Object.freeze({
-  none: { Shoulder_R: [0, -2, 2], Shoulder_L: [0, 2, -2], UpperArm_R: [0, -6, -4], Forearm_R: [-14, 0, 0], Hand_R: [0, 0, 0], UpperArm_L: [0, 6, 4], Forearm_L: [-14, 0, 0], Hand_L: [0, 0, 0] },
-  rifle: { Shoulder_R: [0, -10, 6], Shoulder_L: [0, 10, -6], UpperArm_R: [-62, -18, 16], Forearm_R: [-74, 0, 0], Hand_R: [0, 0, 0], UpperArm_L: [-66, 26, -18], Forearm_L: [-62, -8, 0], Hand_L: [0, 0, 0] },
-  pistol: { Shoulder_R: [0, -6, 4], Shoulder_L: [0, 6, -4], UpperArm_R: [-70, -10, 10], Forearm_R: [-34, 0, 0], Hand_R: [0, 0, 0], UpperArm_L: [-74, 16, -8], Forearm_L: [-40, 0, 0], Hand_L: [0, 0, 0] },
-  heavy: { Shoulder_R: [0, -12, 6], Shoulder_L: [0, 12, -6], UpperArm_R: [-56, -22, 14], Forearm_R: [-84, 4, 0], Hand_R: [0, 0, 0], UpperArm_L: [-58, 24, -16], Forearm_L: [-78, -8, 0], Hand_L: [0, 0, 0] },
-});
-
+// Upper-body arm poses (degrees, XYZ). All poses are unarmed: bare hands, gauntlets, fists.
 const ARM_POSE_BONES = ['Shoulder_R', 'Shoulder_L', 'UpperArm_R', 'Forearm_R', 'Hand_R', 'UpperArm_L', 'Forearm_L', 'Hand_L'];
+
+export const UNARMED_POSES = Object.freeze({
+  // relaxed athletic idle: arms low, elbows softly bent, hands loose
+  idle: Object.freeze({
+    Shoulder_L: [0, 2, 3], Shoulder_R: [0, -2, -3],
+    UpperArm_L: [9, 5, 7], UpperArm_R: [9, -5, -7],
+    Forearm_L: [-24, 0, 0], Forearm_R: [-24, 0, 0],
+    Hand_L: [0, 0, 0], Hand_R: [0, 0, 0],
+  }),
+  // guard: forearms up, fists in front of the chest
+  guard: Object.freeze({
+    Shoulder_L: [0, 6, 4], Shoulder_R: [0, -6, -4],
+    UpperArm_L: [-52, 16, 10], UpperArm_R: [-52, -16, -10],
+    Forearm_L: [-98, 0, -8], Forearm_R: [-98, 0, 8],
+    Hand_L: [-10, 0, 0], Hand_R: [-10, 0, 0],
+  }),
+  // power / cast: right palm thrust forward, left hand supporting
+  cast: Object.freeze({
+    Shoulder_L: [0, 4, 2], Shoulder_R: [0, -8, -6],
+    UpperArm_L: [-38, 14, 8], UpperArm_R: [-84, -10, -4],
+    Forearm_L: [-76, 0, -6], Forearm_R: [-8, 0, 0],
+    Hand_L: [0, 0, 0], Hand_R: [-48, 0, 0],
+  }),
+  // strike combo: jab (right straight), hook (left), upper (right rising)
+  jab: Object.freeze({
+    Shoulder_L: [0, 6, 4], Shoulder_R: [0, -10, -6],
+    UpperArm_L: [-46, 14, 8], UpperArm_R: [-90, -8, -2],
+    Forearm_L: [-92, 0, -8], Forearm_R: [-6, 0, 0],
+    Hand_L: [-10, 0, 0], Hand_R: [0, 0, 0],
+  }),
+  hook: Object.freeze({
+    Shoulder_L: [0, 12, 6], Shoulder_R: [0, -6, -4],
+    UpperArm_L: [-72, 52, 24], UpperArm_R: [-46, -14, -10],
+    Forearm_L: [-80, -28, 0], Forearm_R: [-94, 0, 8],
+    Hand_L: [-12, 0, 0], Hand_R: [-10, 0, 0],
+  }),
+  upper: Object.freeze({
+    Shoulder_L: [0, 6, 4], Shoulder_R: [0, -8, -8],
+    UpperArm_L: [-44, 14, 8], UpperArm_R: [-58, -8, -6],
+    Forearm_L: [-90, 0, -8], Forearm_R: [-122, 0, 0],
+    Hand_L: [-10, 0, 0], Hand_R: [-14, 0, 0],
+  }),
+  // inspect / emote: right hand raised to the chin, head tilted
+  emote: Object.freeze({
+    Shoulder_L: [0, 2, 2], Shoulder_R: [0, -10, -10],
+    UpperArm_L: [8, 5, 6], UpperArm_R: [-54, -22, -20],
+    Forearm_L: [-26, 0, 0], Forearm_R: [-130, 0, 12],
+    Hand_L: [0, 0, 0], Hand_R: [-18, 0, 0],
+  }),
+  // dash: arms swept back, chest forward
+  dash: Object.freeze({
+    Shoulder_L: [0, -2, 0], Shoulder_R: [0, 2, 0],
+    UpperArm_L: [36, 6, 8], UpperArm_R: [36, -6, -8],
+    Forearm_L: [-18, 0, 0], Forearm_R: [-18, 0, 0],
+    Hand_L: [0, 0, 0], Hand_R: [0, 0, 0],
+  }),
+});
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -36,6 +85,8 @@ function mulberry32(seed) {
 }
 
 const easeInOut = (t) => t * t * (3 - 2 * t);
+// smooth rise / hold / settle envelope: 0 at p=0 and p=1, 1 in the middle
+const pulse = (p) => sstep(0.0, 0.16, p) * (1 - sstep(0.62, 1.0, p));
 
 export function createAnimGraph(rig, opts = {}) {
   const dims = rig.dims;
@@ -50,16 +101,16 @@ export function createAnimGraph(rig, opts = {}) {
     breatheShoulder: 0,     // subtle breathing shoulder rise (degrees)
     uprightIdle: 0,         // majestic upright idle correction (degrees)
     dipGain: 1,             // counter-strafe head dip gain
-    castKick: false,        // palm-forward arcane fire kick pose
+    castKick: false,        // palm-forward power projection kick pose
     castKickGain: 1,
-    capeKick: 0,            // cloth impulse on fire (opposite velocity flare)
+    capeKick: 0,            // cloth impulse on power cast (opposite push direction flare)
     capeWhip: 0,            // cloth impulse on counter-strafe reversal
     dynamicTurnStep: 65,    // step threshold used by the dramatic turn-in-place
     turnStepBoost: 1,
     hopShuffle: false,      // rapid turn-in-place hop-shuffle with vertical bounce
     lowStance: 0,           // springy low-center-of-gravity stance (coiled knees, forward torso)
     acroJump: false,        // acrobatic jump knee-tuck + compressed landing shock absorb
-    webShooter: false,      // wrist-flick web-fire recoil + eyeSquint impulse (0.0 -> 0.75 -> 0.25)
+    webShooter: false,      // wrist-flick web-cast recoil + eyeSquint impulse (0.0 -> 0.75 -> 0.25)
   }, rig.animStyle || {});
   const restPos = new Map();
   const restQuat = new Map();
@@ -107,16 +158,13 @@ export function createAnimGraph(rig, opts = {}) {
     ragdollChunks: [],
     ragdollSeed: 0,
     ragdollTime: 0,
-    lastShotSeq: 0,
-    seenShotSeq: 0,
+    seenCastSeq: 0,
     castT: 0,
-    castSide: 'L',
+    castSide: 'R',
     eyeImpulse: 0,
     eyeImpulsePhase: 0,
     eyeImpulseT: 0,
-    armed: true,
     groundY: 0,
-    fkWeapon: { lower: 0, swapLag: 0 },
   };
 
   // Cloth colliders (leg capsules) exposed for the cloth solver.
@@ -127,7 +175,7 @@ export function createAnimGraph(rig, opts = {}) {
   ];
 
   function updateClothColliders() {
-    rig.root.updateWorldMatrix(true, true);
+    rig.root.updateWorldMatrix(true, false);
     const l1 = bones.UpperLeg_L.getWorldPosition(_v1), l2 = bones.LowerLeg_L.getWorldPosition(_v2);
     clothColliders[0].a[0] = l1.x; clothColliders[0].a[1] = l1.y; clothColliders[0].a[2] = l1.z;
     clothColliders[0].b[0] = l2.x; clothColliders[0].b[1] = l2.y; clothColliders[0].b[2] = l2.z;
@@ -166,10 +214,6 @@ export function createAnimGraph(rig, opts = {}) {
     return clampedDist;
   }
 
-  function applyIKBone(bone, parentWorldQuatInv, targetWorldQ) {
-    bone.quaternion.copy(parentWorldQuatInv).multiply(targetWorldQ);
-  }
-
   function applyEulers(E) {
     for (const name of Object.keys(bones)) {
       const b = bones[name];
@@ -185,11 +229,10 @@ export function createAnimGraph(rig, opts = {}) {
   }
 
   // ---------------------------------------------------------------------------
-  // Additive impulses (called by viewer / weapon events)
+  // Additive impulses (called by ability events / viewer)
   // ---------------------------------------------------------------------------
-  function applyFireKick(strength = 1) {
+  function applyCastKick(strength = 1) {
     S.kick = Math.min(2.6, S.kick + strength);
-    S.lastShotSeq++;
   }
   function applyFlinch(dirWorld, strength = 1) {
     // clamp directional head flinch so the head never whips around
@@ -201,7 +244,7 @@ export function createAnimGraph(rig, opts = {}) {
     S.flinchPV += clamp(-lf * 26 * strength, -12, 12);
     S.flinchRV += clamp(lr * 26 * strength, -12, 12);
   }
-  function notifyHitImpulse() { /* hook: external bullet impulse on body */ }
+  function notifyHitImpulse() { /* hook: external impact impulse on body */ }
 
   // ---------------------------------------------------------------------------
   // Ragdoll handoff
@@ -214,12 +257,12 @@ export function createAnimGraph(rig, opts = {}) {
     S.ragdollTime = 0;
     S.ragdolled = true;
     rig.setRagdoll(true);
-    if (rig.weapon3P && rig.weapon3P.group) rig.weapon3P.group.visible = false;
     // Garments stay attached: cloth chains are anchored to the live skeleton (Hips chunk + torso), so the
-    // cape/hood slump and drop to the ground with the torso instead of being hidden.
+    // cloak / cape / tabard / hair slump and drop to the ground with the torso instead of being hidden.
     rig.root.updateMatrixWorld(true);
 
     const invRootQ = rig.root.getWorldQuaternion(_q1).invert();
+    void invRootQ;
     const impDir = impulse.clone();
     const impLen = impDir.length() || 1;
     impDir.multiplyScalar(1 / impLen);
@@ -233,7 +276,6 @@ export function createAnimGraph(rig, opts = {}) {
       const parent = bone.parent;
       const localPos = bone.position.clone();
       const localQuat = bone.quaternion.clone();
-      const prev = S.bonePrev ? S.bonePrev.get(def.bone) : null;
       const inheritVel = getBoneVelocity(def.bone);
       const offset = worldPos.clone().sub(hitPoint);
       const distF = 1 / (1 + offset.length() * 1.6);
@@ -301,7 +343,6 @@ export function createAnimGraph(rig, opts = {}) {
     S.ragdollChunks = [];
     S.ragdolled = false;
     rig.setRagdoll(false);
-    if (rig.weapon3P && rig.weapon3P.group) rig.weapon3P.group.visible = rig.weapon3P.category !== 'none';
     S.kick = 0; S.dip = 0; S.dipVel = 0; S.flinchP = 0; S.flinchR = 0; S.flinchPV = 0; S.flinchRV = 0;
     S.pelvisDrop = 0; S.phase = 0; S.moveBlend = 0; S.landT = 0;
     rig.root.updateMatrixWorld(true);
@@ -315,14 +356,32 @@ export function createAnimGraph(rig, opts = {}) {
   for (const name of Object.keys(bones)) E[name] = [0, 0, 0];
   const addE = (name, x, y, z) => { const e = E[name]; if (!e) return; e[0] += x; e[1] += y; e[2] += z; };
 
-  let prevPos = rig.root.position.clone();
+  // Upper-body pose scratch: target eulers (degrees) + damped current pose.
+  const POSE_T = {};
+  const POSE_C = {};
+  for (const b of ARM_POSE_BONES) { POSE_T[b] = [0, 0, 0]; POSE_C[b] = [0, 0, 0]; }
+  function poseReset() {
+    for (const b of ARM_POSE_BONES) {
+      const base = UNARMED_POSES.idle[b];
+      POSE_T[b][0] = base[0]; POSE_T[b][1] = base[1]; POSE_T[b][2] = base[2];
+    }
+  }
+  function poseAddDelta(pose, weight) {
+    if (weight <= 0.0001) return;
+    for (const b of ARM_POSE_BONES) {
+      const base = UNARMED_POSES.idle[b], p = pose[b], t = POSE_T[b];
+      t[0] += (p[0] - base[0]) * weight;
+      t[1] += (p[1] - base[1]) * weight;
+      t[2] += (p[2] - base[2]) * weight;
+    }
+  }
 
   function update(dt, input) {
     dt = Math.min(dt, 0.05);
     S.time += dt;
     if (S.ragdolled) { stepRagdoll(dt); return; }
 
-    const ws = input.weaponState;
+    const ws = input.ability; // unarmed abilityState (may be null in headless checks)
     const vel = input.vel || _v1.set(0, 0, 0);
     const aimYaw = input.aimYaw || 0;
     const aimPitch = clamp(input.aimPitch || 0, -89, 89);
@@ -497,108 +556,82 @@ export function createAnimGraph(rig, opts = {}) {
     }
 
     // ===========================================================================
-    // LAYER 2 — UPPER-BODY ACTION (Spine1 and above, masked)
+    // LAYER 2 — UNARMED UPPER-BODY ABILITY (Spine1 and above, masked). No weapons, no grips.
     // ===========================================================================
-    const cat = ws ? ws.category : 'rifle';
-    const catDef = WEAPON_CATEGORIES[cat] || WEAPON_CATEGORIES.rifle;
-    const catPose = CATEGORY_POSES[cat] || CATEGORY_POSES.rifle;
+    poseReset();
+    void landComp; // landing compression is already folded into the locomotion layer
 
-    // smooth upper pose basis
-    if (!S.pose) {
-      S.pose = {};
-      for (const b of ARM_POSE_BONES) S.pose[b] = [0, 0, 0];
+    if (ws) {
+      // Guard hold
+      poseAddDelta(UNARMED_POSES.guard, ws.guardBlend());
+
+      // Power / cast: palm thrust forward + spine twist
+      if (ws.state.cast.active) {
+        const p = ws.castProgress();
+        const env = pulse(p);
+        poseAddDelta(UNARMED_POSES.cast, env);
+        addE('Spine1', -7 * env, -13 * env, 0);
+        addE('Head', 3 * env, 7 * env, 0);
+        addE('Spine', -2 * env, -4 * env, 0);
+      }
+
+      // Strike combo: jab / hook / upper, each with a snappy envelope + torso twist
+      if (ws.state.strike.active) {
+        const p = ws.strikeProgress();
+        const kind = ws.state.strike.kind;
+        const env = Math.pow(Math.sin(clamp01(p) * Math.PI), 0.72);
+        const pose = UNARMED_POSES[kind] || UNARMED_POSES.jab;
+        poseAddDelta(pose, env);
+        if (kind === 'jab') addE('Spine1', -5 * env, -18 * env, 0);
+        else if (kind === 'hook') addE('Spine1', 3 * env, 30 * env, 0);
+        else { addE('Spine1', -10 * env, -12 * env, 0); addE('Spine', -4 * env, -4 * env, 0); }
+        addE('Head', 2 * env, kind === 'hook' ? -10 * env : 8 * env, 0);
+      }
+
+      // Inspect / emote: hand to chin, head tilt, torso lean
+      if (ws.state.emote.active) {
+        const p = ws.emoteProgress();
+        const env = pulse(p);
+        poseAddDelta(UNARMED_POSES.emote, env);
+        addE('Spine1', 3 * env, 10 * env, 0);
+        addE('Head', 7 * env, -10 * env, 4 * env);
+      }
+
+      // Dash: forward lean, arms swept back
+      if (ws.state.dash.active) {
+        const p = ws.dashProgress();
+        const env = Math.sin(clamp01(p) * Math.PI);
+        poseAddDelta(UNARMED_POSES.dash, env);
+        addE('Spine', 12 * env, 0, 0);
+        addE('Spine1', 6 * env, 0, 0);
+        addE('Head', -10 * env, 0, 0);
+      }
     }
-    const poseRate = Math.min(1, dt * 12);
+
+    // Relaxed arm counter-swing from locomotion + crouch forward weight
+    {
+      const swing = Math.sin(S.phase) * amp * 0.55 * (1 - S.runBlend * 0.25);
+      POSE_T.UpperArm_L[0] += swing; POSE_T.UpperArm_R[0] -= swing;
+      const bend = S.runBlend * 26 + S.crouchBlend * 10 + landComp * 14;
+      POSE_T.Forearm_L[0] -= bend; POSE_T.Forearm_R[0] -= bend;
+      POSE_T.UpperArm_L[0] -= S.crouchBlend * 10 + landComp * 14;
+      POSE_T.UpperArm_R[0] -= S.crouchBlend * 10 + landComp * 14;
+    }
+
+    // Smooth the arm pose, then write into the euler accumulator.
+    const poseRate = Math.min(1, dt * 16);
     for (const b of ARM_POSE_BONES) {
-      const t = catPose[b] || [0, 0, 0];
-      const p = S.pose[b];
-      p[0] += (t[0] - p[0]) * poseRate; p[1] += (t[1] - p[1]) * poseRate; p[2] += (t[2] - p[2]) * poseRate;
-      addE(b, p[0], p[1], p[2]);
+      const t = POSE_T[b], c = POSE_C[b];
+      c[0] += (t[0] - c[0]) * poseRate; c[1] += (t[1] - c[1]) * poseRate; c[2] += (t[2] - c[2]) * poseRate;
+      addE(b, c[0], c[1], c[2]);
     }
 
     // Spine1 / Neck / Head aim offset distributed across the chain, total -89..+89 deg pitch.
     S.aimPitchSmooth += (aimPitch - S.aimPitchSmooth) * Math.min(1, dt * 16);
-    const ap = S.aimPitchSmooth;
-    addE('Spine1', -ap * 0.30, 0, 0);
-    addE('Neck', -ap * 0.25, 0, 0);
-    addE('Head', -ap * 0.45, 0, 0);
-
-    let lower = 0; // 0 = aimed / ready, 1 = lowered
-    let inspectRoll = 0, reloadRoll = 0, meleeSwingPitch = 0, meleeSwingYaw = 0, meleeLunge = 0;
-    let leftTarget = 'LeftGrip';
-    let skipLeftIK = false;
-    let skipRightIK = false;
-    let reloadPhase = 'none';
-
-    if (ws) {
-      // Deploy draw-lock
-      const dp = ws.deployProgress();
-      if (ws.state.deploy.active) lower = Math.max(lower, 1 - easeInOut(dp));
-      // Reload timeline: mag-out / mag-in / bolt, ammo fill synced in weaponState
-      if (ws.reloadActive()) {
-        reloadPhase = ws.reloadPhase();
-        const rp = ws.reloadProgress();
-        lower = Math.max(lower, 0.55 + 0.12 * Math.sin(rp * Math.PI * 2));
-        reloadRoll = mix(8, -14, Math.sin(rp * Math.PI)) * 0.9;
-        if (reloadPhase === 'magOut' || reloadPhase === 'magSwapping') { lower = 0.72; leftTarget = 'MagWell'; }
-        else if (reloadPhase === 'magIn' || reloadPhase === 'bolt') { lower = 0.62; leftTarget = reloadPhase === 'bolt' ? 'LeftGrip' : 'MagWell'; if (reloadPhase === 'bolt') meleeLunge = Math.sin(clamp01((ws.reloadProgress() - 0.60) / 0.14) * Math.PI) * 0.5; }
-        // left hand knee bend hint during mag grab (FK is overridden by IK)
-        if (leftTarget === 'MagWell') addE('Shoulder_L', 0, 0, -8);
-      }
-      // Inspect: interruptible, upper layer only (lower body keeps animating)
-      if (ws.state.inspect.active) {
-        const ip = ws.inspectProgress();
-        const env = Math.sin(clamp01(ip) * Math.PI);
-        lower = Math.max(lower, 0.18 * env);
-        inspectRoll = env * 38;
-        addE('Spine1', 4 * env, 8 * env, 0);
-        addE('Head', 6 * env, -10 * env, 0);
-      }
-      // Throw charge / release (left arm, right hand keeps weapon low)
-      if (ws.state.throw.charging) {
-        const tc = ws.throwCharge();
-        lower = Math.max(lower, 0.65);
-        skipLeftIK = true;
-        addE('Spine1', -6 * tc, 20 * tc, 0);
-        addE('UpperArm_L', 24 * tc - 70 * tc, 10 * tc, 0);
-        addE('Forearm_L', -60 * tc, 0, 0);
-        addE('Shoulder_L', 0, 8 * tc, -10 * tc);
-      } else if (ws.throwRelease() >= 0) {
-        const tr = ws.throwRelease();
-        lower = Math.max(lower, 0.55 * (1 - tr));
-        skipLeftIK = true;
-        const sw = Math.sin(clamp01(tr / 0.55) * Math.PI);
-        addE('Spine1', -10 * sw, -16 * sw, 0);
-        addE('UpperArm_L', -96 * sw, -10 * sw, 0);
-        addE('Forearm_L', -16 * sw, 0, 0);
-        addE('Shoulder_L', 0, -14 * sw, 12 * sw);
-      }
-      // Melee combo
-      if (ws.state.melee.active) {
-        const mp = ws.meleeProgress();
-        const kind = ws.state.melee.kind;
-        const env = Math.sin(clamp01(mp) * Math.PI);
-        if (kind === 'butt') {
-          lower = Math.max(lower, 0.25);
-          meleeSwingPitch = -0.5 * env; meleeLunge = env * 0.10;
-          addE('Spine1', -4 * env, -22 * env, 0);
-        } else if (kind === 'swing') {
-          lower = Math.max(lower, 0.20);
-          meleeSwingYaw = -1.05 * env; meleeSwingPitch = 0.25 * env; meleeLunge = env * 0.12;
-          addE('Spine1', 2 * env, 30 * env, 0);
-        } else {
-          // forward strike
-          lower = Math.max(lower, 0.15);
-          meleeSwingPitch = -0.65 * env; meleeLunge = env * 0.18;
-          addE('Spine1', -8 * env, -10 * env, 0);
-        }
-        if (cat === 'none') {
-          skipLeftIK = true; // unarmed melee uses FK arm punches
-          addE('UpperArm_R', -95 * env, -18 * env, 0);
-          addE('Forearm_R', -20 * env, 0, 0);
-        }
-      }
-    }
+    const aimP = S.aimPitchSmooth;
+    addE('Spine1', -aimP * 0.30, 0, 0);
+    addE('Neck', -aimP * 0.25, 0, 0);
+    addE('Head', -aimP * 0.45, 0, 0);
 
     // ===========================================================================
     // LAYER 3 — PROCEDURAL ADDITIVE
@@ -613,7 +646,7 @@ export function createAnimGraph(rig, opts = {}) {
       }
     }
     S.prevStrafe = localR;
-    // firing kick / recovery (exponential)
+    // cast recovery (exponential)
     S.kick *= Math.exp(-dt / 0.055);
     if (S.kick < 0.001) S.kick = 0;
     // dip spring
@@ -639,15 +672,13 @@ export function createAnimGraph(rig, opts = {}) {
       addE('Spine1', -br * 0.35, 0, 0);
     }
 
-    // Signature palm-forward arcane fire kick + cloak flare opposite shot velocity
+    // Signature power-cast kick: right palm thrust, cloak flares opposite the push direction.
     if (style.castKick) {
-      const w3 = rig.weapon3P;
-      const cCat = ws ? ws.category : 'rifle';
-      const armedNow = !!w3 && cCat !== 'none' && rig.weaponPlayerAttached !== false;
-      if (S.lastShotSeq !== S.seenShotSeq) {
-        S.seenShotSeq = S.lastShotSeq;
+      const castSeq = ws ? ws.state.castSeq : 0;
+      if (castSeq !== S.seenCastSeq) {
+        S.seenCastSeq = castSeq;
         S.castT = 1;
-        S.castSide = (armedNow && w3.side === 'left') ? 'R' : armedNow ? 'L' : 'R';
+        S.castSide = 'R';
         if (rig.cloth && style.capeKick > 0) {
           _v6.set(-Math.sin(S.bodyYaw) * 0.6, 0.9, -Math.cos(S.bodyYaw) * 0.6).normalize();
           rig.cloth.impulse(_v6, style.capeKick);
@@ -657,21 +688,19 @@ export function createAnimGraph(rig, opts = {}) {
       if (S.castT < 0.004) S.castT = 0;
       if (S.castT > 0.002) {
         const c = Math.min(1.25, S.castT * style.castKickGain);
-        const tag = S.castSide;
-        const dirSign = tag === 'L' ? 1 : -1;
-        addE('Spine1', -5 * c, dirSign * 9 * c, 0);
-        addE('Head', 3 * c, -dirSign * 6 * c, 0);
-        addE('Shoulder_' + tag, 0, -dirSign * 7 * c, 0);
-        addE('UpperArm_' + tag, -86 * c, dirSign * 6 * c, 0);
-        addE('Forearm_' + tag, -9 * c, 0, 0);
-        addE('Hand_' + tag, -54 * c, 0, 0);
-        if (tag === 'L') skipLeftIK = true;
+        addE('Spine1', -5 * c, 9 * c, 0);
+        addE('Head', 3 * c, -6 * c, 0);
+        addE('Shoulder_R', 0, 7 * c, 0);
+        addE('UpperArm_R', -20 * c, -6 * c, 0);
+        addE('Forearm_R', -8 * c, 0, 0);
+        addE('Hand_R', -30 * c, 0, 0);
       }
     }
-    // Signature web-shooter hooks: wrist-flick recoil + automatic eyeSquint impulse (0.0 -> 0.75 -> 0.25).
+    // Signature web-shooter hook: wrist-flick recoil + automatic eyeSquint impulse (0.0 -> 0.75 -> 0.25).
     if (style.webShooter) {
-      if (S.lastShotSeq !== S.seenShotSeq) {
-        S.seenShotSeq = S.lastShotSeq;
+      const castSeq = ws ? ws.state.castSeq : 0;
+      if (castSeq !== S.seenCastSeq) {
+        S.seenCastSeq = castSeq;
         S.eyeImpulse = 0.75; S.eyeImpulsePhase = 1; S.eyeImpulseT = 0;
       }
       if (S.eyeImpulsePhase === 1) {
@@ -689,7 +718,6 @@ export function createAnimGraph(rig, opts = {}) {
         addE('Forearm_R', -30 * wk, 0, 0);
         addE('Hand_R', -58 * wk, 0, 14 * wk);
         addE('Spine1', -2.5 * wk, -3.5 * wk, 0);
-        if (wk > 0.04) skipRightIK = true;
       }
     }
     // flinch displacement written to Head bone local position after euler application (below)
@@ -706,50 +734,11 @@ export function createAnimGraph(rig, opts = {}) {
     bones.Hips.position.y += hipsOffsetY;
 
     rig.root.updateMatrixWorld(true);
-    bones.Head.getWorldPosition(_v1); // no-op, primary purpose: ensure matrices valid
-
-    // ===========================================================================
-    // 3P WEAPON POSE (decoupled holder in rig.root local space) + IK TARGETS
-    // ===========================================================================
-    const weapon = rig.weapon3P;
-    const firstPersonView = input.isFirstPerson === true;
-    const hasWeapon = !!weapon && cat !== 'none' && rig.weaponPlayerAttached !== false;
-    const shoulderWorldY = 0.825 * H;
-    const aimPitchRad = S.aimPitchSmooth * D2R;
-    let poseLowerTarget = lower;
-    S.fkWeapon.lower += (poseLowerTarget - S.fkWeapon.lower) * Math.min(1, dt * 11);
-    const low = S.fkWeapon.lower;
-
-    if (weapon && weapon.group) {
-      // 1P: the 3P weapon prop is hidden; the isolated viewmodel rig is rendered in its own pass instead.
-      weapon.group.visible = hasWeapon && !firstPersonView;
-      if (hasWeapon && !firstPersonView) {
-        // holder local position relative to rig.root (character faces +Z)
-        const aimX = 0.132 * (H / 1.8), aimY = shoulderWorldY - 0.085 * (H / 1.8), aimZ = 0.165 * (H / 1.8);
-        const lowX = 0.165 * (H / 1.8), lowY = shoulderWorldY - 0.24 * (H / 1.8), lowZ = 0.105 * (H / 1.8);
-        const kickBack = S.kick * 0.018;
-        const rx = mix(-aimPitchRad * 0.72, 0.58, low) - S.kick * 0.05 + meleeSwingPitch - meleeLunge * 0.8;
-        const ryaw = mix(0.0, 0.26, low) + meleeSwingYaw + (ws ? clamp(ws.state.recoil.yaw * 0.2, -0.6, 0.6) * 0.02 : 0);
-        const rz = mix(0.0, 0.20, low) + inspectRoll * D2R + reloadRoll * D2R;
-        weapon.group.position.set(mix(aimX, lowX, low), mix(aimY, lowY, low), mix(aimZ, lowZ, low) - kickBack - meleeLunge);
-        weapon.group.rotation.set(rx, ryaw, rz, 'YXZ');
-        // small inspect raise toward the face
-        if (ws && ws.state.inspect.active) {
-          const env = Math.sin(clamp01(ws.inspectProgress()) * Math.PI);
-          weapon.group.position.x = mix(weapon.group.position.x, 0.05, env * 0.7);
-          weapon.group.position.y = mix(weapon.group.position.y, shoulderWorldY + 0.02, env * 0.7);
-          weapon.group.position.z = mix(weapon.group.position.z, 0.24, env * 0.7);
-        }
-      }
-    }
-    rig.root.updateMatrixWorld(true);
 
     // ---------------------------------------------------------------------------
-    // LAYER 4 — FINAL IK PASS
+    // LAYER 4 — FINAL IK PASS (two-bone foot grounding only: no weapon hand grips)
     // ---------------------------------------------------------------------------
     const fwd = new THREE.Vector3(Math.sin(S.bodyYaw), 0, Math.cos(S.bodyYaw));
-    const right = new THREE.Vector3(-Math.cos(S.bodyYaw), 0, Math.sin(S.bodyYaw));
-    const down = new THREE.Vector3(0, -1, 0);
 
     // ---- two-bone foot IK (+ smooth pelvis adjustment) -------------------------
     const footTargets = [];
@@ -783,7 +772,6 @@ export function createAnimGraph(rig, opts = {}) {
       const foot = bones['Foot' + tag];
       const hipW = upper.getWorldPosition(new THREE.Vector3());
       const target = footTargets[side].target;
-      // keep hips drop effect: recompute target bottom relative to current ground
       const pole = new THREE.Vector3(fwd.x * 1.0, -0.15, fwd.z * 1.0).normalize();
       const uQ = new THREE.Quaternion(), lQ = new THREE.Quaternion();
       solveTwoBone(hipW, target, pole, dims.thighLen, dims.shinLen, uQ, lQ);
@@ -796,39 +784,6 @@ export function createAnimGraph(rig, opts = {}) {
       foot.quaternion.copy(lQ).invert().multiply(flatQ);
     }
     rig.root.updateMatrixWorld(true);
-
-    // ---- two-bone hand IK (weapon grip sockets) --------------------------------
-    if (hasWeapon && !firstPersonView && weapon && weapon.sockets) {
-      // right hand -> RightGrip
-      const gripTarget = weapon.sockets.rightGrip.getWorldPosition(new THREE.Vector3());
-      const rightPole = new THREE.Vector3(right.x * 0.85 - fwd.x * 0.25, -0.9, right.z * 0.85 - fwd.z * 0.25).normalize();
-      if (!skipRightIK) solveAndApplyArm('_R', gripTarget, rightPole, dims.upperArmLen, dims.forearmLen);
-
-      if (!skipLeftIK) {
-        let socket = weapon.sockets.leftGrip;
-        if (leftTarget === 'MagWell' && weapon.sockets.magWell) socket = weapon.sockets.magWell;
-        const lTarget = socket.getWorldPosition(new THREE.Vector3());
-        const leftPole = new THREE.Vector3(-right.x * 0.95 - fwd.x * 0.2, -0.9, -right.z * 0.95 - fwd.z * 0.2).normalize();
-        solveAndApplyArm('_L', lTarget, leftPole, dims.upperArmLen, dims.forearmLen, leftTarget === 'MagWell');
-      }
-      rig.root.updateMatrixWorld(true);
-    }
-
-    function solveAndApplyArm(tag, targetWorld, poleWorld, L1, L2, relaxEnd = false) {
-      const upper = bones['UpperArm' + tag];
-      const lower = bones['Forearm' + tag];
-      // The shoulder is between Spine1 and UpperArm; get the actual arm root (UpperArm world pos).
-      const pW = upper.getWorldPosition(new THREE.Vector3());
-      const uQ = new THREE.Quaternion(), lQ = new THREE.Quaternion();
-      solveTwoBone(pW, targetWorld, poleWorld, L1, L2, uQ, lQ);
-      const parentQ = upper.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
-      upper.quaternion.copy(parentQ).multiply(uQ);
-      lower.quaternion.copy(uQ).invert().multiply(lQ);
-      const hand = bones['Hand' + tag];
-      if (relaxEnd) {
-        hand.quaternion.setFromEuler(new THREE.Euler(-35 * D2R, 0, 20 * D2R, 'XYZ'));
-      }
-    }
 
     // update world matrices & record bone velocities for ragdoll handoff
     rig.root.updateMatrixWorld(true);
@@ -848,11 +803,7 @@ export function createAnimGraph(rig, opts = {}) {
         S.bonePrev.set(def.bone, p);
       }
     }
-    if (S.boneVel) { /* ragdoll reads S.boneVel for inherited bone velocities */ }
-    // store velocities for handoff
-    S.lastHipsPos = bones.Hips.getWorldPosition(new THREE.Vector3());
     updateClothColliders();
-    prevPos.copy(rig.root.position);
   }
 
   function getBoneVelocity(name) {
@@ -864,7 +815,7 @@ export function createAnimGraph(rig, opts = {}) {
     dims,
     clothColliders,
     update,
-    applyFireKick,
+    applyCastKick,
     applyFlinch,
     notifyHitImpulse,
     triggerRagdoll,
@@ -879,7 +830,6 @@ export function createAnimGraph(rig, opts = {}) {
         strafe: S.strafeVel,
         flinchR: S.flinchR,
         time: S.time,
-        swapSide: rig.weapon3P ? rig.weapon3P.side : 'right',
       };
     },
   };

@@ -10,8 +10,7 @@
 import * as THREE from 'three';
 import { CAPSULE, HITGROUPS, LAYERS, STENCIL } from '../core/constants.js';
 import {
-  createCharacterMaterial, createWeaponMaterial, createVFXMaterial,
-  createRimMaterial, configureRimMaterial,
+  createCharacterMaterial, createVFXMaterial, createRimMaterial, configureRimMaterial,
 } from '../core/materials.js';
 import { applyVertexZone, ZONE } from '../core/textures.js';
 import { createClothSolver } from '../core/cloth.js';
@@ -108,22 +107,14 @@ export function createCharacterRig(cfg = {}) {
   groups.garment = makeGroup('Garment_Dynamic', groups.torso, 0, dims.garmentY, dims.garmentZ);
   groups.vfx = makeGroup('VFX_Sockets', groups.torso, 0, 0, 0);
 
-  // ---- Materials (character + weapon buckets, per-rig instances for stencil IDs) -------------
+  // ---- Materials (unarmed showcase: character bucket only, per-rig instances for stencil IDs) ----
   const materials = {};
-  const weaponMaterials = {};
   const materialList = [];
   for (const [key, def] of Object.entries(cfg.materialDefs || {})) {
-    const bucket = def.bucket || 'character';
-    let mat;
-    if (bucket === 'weapon') {
-      mat = createWeaponMaterial({ ...def, profile: def.profile || cfg.weaponProfile || '3P_worldmodel' });
-      weaponMaterials[key] = mat;
-    } else {
-      mat = createCharacterMaterial({ ...def, profile: def.profile || cfg.profile || 'menu_showcase' });
-      materials[key] = mat;
-    }
+    const mat = createCharacterMaterial({ ...def, profile: def.profile || cfg.profile || 'menu_showcase' });
+    materials[key] = mat;
     mat.userData.rigKey = key;
-    mat.userData.rigBucket = bucket;
+    mat.userData.rigBucket = 'character';
     materialList.push(mat);
   }
 
@@ -135,7 +126,7 @@ export function createCharacterRig(cfg = {}) {
   let rimEnabled = true;
   let boostContrast = 0;
 
-  const parts = { all: [], head: [], torso: [], limbs: [], cloth: [], hideFP: [], rimMeshes: [], weapon: [], vfx: [] };
+  const parts = { all: [], head: [], torso: [], limbs: [], cloth: [], hideFP: [], rimMeshes: [], vfx: [] };
   const sockets = {};
 
   const rig = {
@@ -148,7 +139,6 @@ export function createCharacterRig(cfg = {}) {
     bones,
     groups,
     materials,
-    weaponMaterials,
     materialList,
     rimMaterial,
     parts,
@@ -163,7 +153,6 @@ export function createCharacterRig(cfg = {}) {
     clothChains: [],
     customHitgroups: cfg.hitgroups || null,
     animStyle: cfg.animStyle || null,
-    weapon3P: null,
     viewmodel: null,
     anim: null,
     showSockets: false,
@@ -191,7 +180,6 @@ export function createCharacterRig(cfg = {}) {
     parent.add(mesh);
     parts.all.push(mesh);
     if (opts.hideFP) parts.hideFP.push(mesh);
-    if (opts.weapon) parts.weapon.push(mesh);
     if (opts.vfx) parts.vfx.push(mesh);
     mesh.userData.added = true;
     return mesh;
@@ -480,7 +468,7 @@ export function getHitgroups(rig, out = []) {
   return out;
 }
 
-/** getViewmodelRig(rig) -> isolated 1P viewmodel rig { root, model, muzzle, setSide(), materials } */
+/** getViewmodelRig(rig) -> isolated 1P Hands / Gauntlets Pass rig { root, model, setSide(), materials } */
 export function getViewmodelRig(rig) {
   return rig.viewmodel;
 }

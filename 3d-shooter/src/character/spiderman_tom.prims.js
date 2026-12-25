@@ -273,10 +273,6 @@ export const SPIDER_MATERIALS = {
   lensWhite: { bucket: 'character', surface: 'panelSuit', tint: [4.0, 4.1, 4.2], metallicScale: 0.10, roughnessScale: 0.43, normalScale: 0.25, specMul: 0.30, uvScale: [2.0, 2.0] },
   gunmetal: { bucket: 'character', surface: 'brushedSteel', tint: [0.070, 0.075, 0.090], metallicScale: 0.90, roughnessScale: 1.07, normalScale: 0.55, specMul: 0.16, uvScale: [2.0, 2.0] },
   emblemRed: { bucket: 'character', surface: 'microHexWeave', tint: [2.10, 0.10, 0.12], metallicScale: 0.5, roughnessScale: 1.10, normalScale: 0.60, specMul: 0.45, uvScale: [3.0, 3.0] },
-  // 3P test weapon prop (weapon shader bucket)
-  gunMetal: { bucket: 'weapon', surface: 'darkSteel', tint: [0.36, 0.40, 0.47], normalScale: 0.6, specMul: 0.16, uvScale: [1.5, 1.5] },
-  gunDark: { bucket: 'weapon', surface: 'darkSteel', tint: [0.20, 0.22, 0.27], normalScale: 0.6, specMul: 0.14, uvScale: [1.6, 1.6] },
-  gunAccent: { bucket: 'weapon', surface: 'goldPlate', tint: [0.82, 0.62, 0.28], normalScale: 0.6, specMul: 0.20, uvScale: [1.2, 1.2] },
 };
 
 // ---------------------------------------------------------------------------
