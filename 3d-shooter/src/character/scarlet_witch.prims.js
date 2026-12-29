@@ -3,7 +3,7 @@
 // 1.70 m tall, 7.5 H, Hips Y 0.901, slender athletic hourglass, unarmed (no guns).
 
 import * as THREE from 'three';
-import { ZONE, mix, sstep, clamp01, table, gauss1, gaussPsi } from '../core/textures.js';
+import { ZONE, mix, sstep, clamp01 } from '../core/textures.js';
 import { createBatchSet } from '../core/geoBatch.js';
 
 export const SW_HEIGHT = 1.70;
@@ -151,4 +151,4 @@ export function swHitgroups(rig, out = []) {
   return out;
 }
 export { clamp01, ZONE };
-void table; void gauss1; void gaussPsi; void sstep; void mix;
+void sstep; void mix;

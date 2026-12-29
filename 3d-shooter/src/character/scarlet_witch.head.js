@@ -4,6 +4,8 @@ import { ZONE, mix, sstep, clamp01 } from '../core/textures.js';
 import { createBatchSet } from '../core/geoBatch.js';
 import { paramGrid, sph, lathe, extrudePoly, spline3D, hairClump, SW_HEIGHT } from './scarlet_witch.prims.js';
 
+function gauss1(x, c, w) { const d = (x - c) / w; return Math.exp(-0.5 * d * d); }
+
 const HEAD_Y0 = -0.035, HEAD_H = 0.215;
 const RX = [[0,0.062],[0.15,0.078],[0.35,0.082],[0.55,0.078],[0.75,0.072],[0.9,0.058],[1,0.030]];
 const RZ = [[0,0.070],[0.2,0.082],[0.45,0.086],[0.7,0.080],[0.9,0.062],[1,0.030]];

@@ -232,6 +232,27 @@ const RECIPES = {
       return clamp01(0.55 - pupil * 0.40 + iris * 0.18 + fbm(u, v, 10, 2, 113) * 0.12);
     },
   },
+  // Human skin: soft pores, faint crease network, low-frequency mottling (Strange, Reed, Wanda, Stark).
+  skinOrganic: {
+    base: [0.78, 0.58, 0.47], metallic: 0.0, roughness: 0.62, metalVar: 0.0, roughVar: 0.06, aoDepth: 0.22,
+    normStrength: 1.1, albedoContrast: 0.16,
+    height(u, v) {
+      const pores = tileNoise(u * 72, v * 72, 72, 72, 173) * 0.35;
+      const mottle = fbm(u, v, 8, 3, 149) * 0.45;
+      const crease = 1 - sstep(0.0, 0.06, Math.abs(Math.sin((u * 3 + fbm(u, v, 5, 2, 157) * 0.6) * Math.PI)));
+      return clamp01(0.42 + pores + mottle * 0.4 - crease * 0.10);
+    },
+  },
+  // Anisotropic hair strands: long combed grooves running along V (Coven hair).
+  anisotropicHair: {
+    base: [0.36, 0.15, 0.11], metallic: 0.08, roughness: 0.46, metalVar: 0.02, roughVar: 0.05, aoDepth: 0.5,
+    normStrength: 2.0, albedoContrast: 0.24,
+    height(u, v) {
+      const strand = Math.pow(Math.abs(Math.sin((u * 30 + Math.sin(v * Math.PI * 4) * 1.2) * Math.PI)), 0.6);
+      const wave = fbm(u, v * 0.35, 6, 3, 191);
+      return clamp01(0.2 + strand * 0.5 + wave * 0.3);
+    },
+  },
 };
 
 const SURFACE_SETS = new Map();

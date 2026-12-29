@@ -53,4 +53,4 @@ export function buildHead(rig){
   // expose open angle hook later via rig.setFaceplateOpen
   return refs;
 }
-void extrudePoly; void lathe; void paramGrid; void spline3D; void sph; void mix; void sstep; void clamp01;
+void extrudePoly; void lathe; void paramGrid; void sph; void mix; void sstep; void clamp01;

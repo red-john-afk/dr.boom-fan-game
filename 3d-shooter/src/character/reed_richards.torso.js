@@ -19,7 +19,7 @@ export function rrTorsoSurface(u,v){
 export function buildTorso(rig){
   const M=rig.materials;
   {
-    const S=createBatchSet({suit:M.suit, suitRib:M.suitRib, white:M.white});
+    const S=createBatchSet({suit:M.suit, suitRib:M.suitRib, white:M.white, buckle:M.buckle});
     S.add('suit', paramGrid(36,26, rrTorsoSurface,{uvScale:[1,1]}));
     // micro-rib knit normal via suitRib patches on torso
     S.add('suitRib', paramGrid(36,26, rrTorsoSurface,{uvScale:[6,6]}));
