@@ -1,4 +1,4 @@
-# Doom's Campaign — War-Table Roguelite
+# Doom's Campaign — War-Table Roguelite but its more like dr.doom... he's coming. feel the aura yet.
 
 A top-down comic-book campaign roguelite. Play as Dr. Doom across a 36-node Latverian war map, clear multi-wave hero arenas, steal powers with the Siphon beam, buy permanent upgrades in Castle Doom's Armory, and deploy allies against bosses with a Phase 2 second wind.
 
