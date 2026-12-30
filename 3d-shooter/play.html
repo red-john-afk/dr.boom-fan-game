@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#070a10" />
+  <meta name="description" content="Doom's Campaign 3D — an unarmed 3D arena roguelite. Command Dr. Doom across 12 arenas, siphon hero powers, and spend Norn Shards in Castle Doom's Armory." />
+  <title>Doom's Campaign 3D // Unarmed Arena</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23090a0f'/%3E%3Crect x='6' y='6' width='52' height='52' fill='%2300e676' stroke='%23090a0f' stroke-width='6'/%3E%3Ctext x='32' y='47' font-family='Arial Black,Arial,sans-serif' font-size='40' font-weight='900' text-anchor='middle' fill='%23090a0f'%3ED%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Bangers&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./src/game/game.css" />
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three/three.module.js" } }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas" tabindex="0" aria-label="Doom's Campaign 3D game view"></canvas>
+  <div id="vignette" aria-hidden="true"></div>
+  <div id="damage-flash" aria-hidden="true"></div>
+  <div id="scanlines" aria-hidden="true"></div>
+  <div id="float-layer" aria-hidden="true"></div>
+
+  <!-- ============================ BOOT VEIL ============================ -->
+  <div id="boot-veil">
+    <div class="boot-in">
+      <span class="eyebrow">CASTLE DOOM PRESENTS</span>
+      <h1>DOOM'S CAMPAIGN <em>3D</em></h1>
+      <p id="boot-status">Forging the Midtown arena…</p>
+      <div class="boot-bar"><span></span></div>
+    </div>
+  </div>
+
+  <!-- ============================ ENTRY ============================ -->
+  <section id="entry-screen" class="screen" hidden>
+    <div class="entry-card panel-glass">
+      <span class="eyebrow">SOVEREIGN ACCESS // 3D ARENA</span>
+      <h1>DOOM'S CAMPAIGN <em>3D</em></h1>
+      <p class="lede">An unarmed 3D arena roguelite. Take command of Dr. Doom across 12 arenas, siphon the powers of Marvel's heroes, and spend Norn Shards in Castle Doom's Armory.</p>
+      <form id="entry-form" autocomplete="off">
+        <label class="field-label" for="username-input">SOVEREIGN NAME</label>
+        <div class="entry-row">
+          <input id="username-input" maxlength="16" placeholder="Type your name…" spellcheck="false" />
+          <button type="submit" class="btn btn--primary">ENTER LATVERIA</button>
+        </div>
+        <p id="entry-error" class="form-error" role="alert"></p>
+      </form>
+      <div id="entry-saved-wrap" hidden>
+        <span class="eyebrow eyebrow--dim">SAVED SOVEREIGNS</span>
+        <div id="entry-saved" class="saved-chips"></div>
+      </div>
+      <div class="entry-links">
+        <a href="./index.html">3D Hero Showcase ↗</a>
+        <a href="../index.html">2D Campaign ↗</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ WAR-TABLE HUB ============================ -->
+  <section id="hub-screen" class="screen" hidden>
+    <header class="hub-top panel-glass">
+      <div class="hub-brand">
+        <span class="hub-tag">WAR TABLE // 3D CAMPAIGN</span>
+        <strong>DOOM'S CAMPAIGN <em>3D</em></strong>
+      </div>
+      <div class="hub-user">
+        <div class="stat"><span>RANK</span><b id="hub-rank">EXILED VICTOR</b></div>
+        <div class="stat stat--ns"><span>NORN SHARDS</span><b id="hub-shards">0 NS</b></div>
+        <div class="stat"><span>SOVEREIGN</span><b id="hub-user">—</b></div>
+        <button id="hub-mute" class="btn btn--sm" type="button" title="Mute (M)">♪ ON</button>
+        <button id="hub-switch" class="btn btn--sm" type="button">SWITCH USER</button>
+      </div>
+    </header>
+
+    <nav class="hub-tabs">
+      <button id="tab-map" class="hub-tab is-on" type="button">CAMPAIGN MAP</button>
+      <button id="tab-armory" class="hub-tab" type="button">DOOM'S ARMORY</button>
+      <a class="hub-link" href="./index.html">3D HERO SHOWCASE ↗</a>
+    </nav>
+
+    <div id="panel-map" class="hub-panel">
+      <div id="map-scroll" class="map-scroll"></div>
+      <aside id="node-brief" class="node-brief panel-glass"></aside>
+    </div>
+
+    <div id="panel-armory" class="hub-panel" hidden>
+      <div class="armory-head">
+        <div>
+          <h2>CASTLE DOOM ARMORY</h2>
+          <p id="armory-tier">Permanent upgrades. No random rolls.</p>
+        </div>
+        <div class="armory-shards">NORN SHARDS: <b id="armory-shards">0</b></div>
+      </div>
+      <div id="armory-grid" class="armory-grid"></div>
+    </div>
+  </section>
+
+  <!-- ============================ HUD ============================ -->
+  <div id="hud" hidden>
+    <div class="hud-top-left">
+      <div class="hud-chip"><span class="k">STAGE</span><b id="hud-stage">01 // MIDTOWN NYC</b></div>
+      <div class="hud-chip hud-chip--wave"><span id="hud-wave">WAVE 01</span><em id="hud-wave-label">SPIDER-MAN SCOUTS</em></div>
+      <div class="hud-chip hud-chip--bounty"><span class="k">BOUNTY</span><b id="hud-bounty">—</b></div>
+      <div id="hud-boss" class="boss-bar" hidden>
+        <div class="boss-name"><span id="boss-name">BOSS</span><i id="boss-phase">PHASE 1</i></div>
+        <div class="bar"><div id="boss-fill" class="bar-fill bar-fill--boss"></div></div>
+      </div>
+    </div>
+
+    <div class="hud-top-right">
+      <div class="hud-stat"><span>SCORE</span><b id="hud-score">000000</b></div>
+      <div class="hud-stat"><span>KILLS</span><b id="hud-kills">0</b></div>
+      <div class="hud-stat"><span>+NS</span><b id="hud-ns">0</b></div>
+      <div class="hud-stat"><span>TIME</span><b id="hud-time">00:00</b></div>
+      <button id="hud-mute" class="btn btn--sm" type="button" title="Mute (M)">♪</button>
+      <button id="hud-pause" class="btn btn--sm" type="button" title="Pause (Esc)">II</button>
+    </div>
+
+    <div id="crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
+
+    <div id="wave-banner" class="wave-banner">
+      <span id="wave-banner-k">WAVE 01</span>
+      <strong id="wave-banner-t">SPIDER-MAN SCOUTS</strong>
+    </div>
+
+    <div id="hud-toast" class="hud-toast"></div>
+
+    <div id="hud-combo" class="hud-combo" aria-hidden="true">
+      <b>×2</b><span>DOUBLE KILL</span>
+      <i class="hud-combo-bar"><em id="combo-fill"></em></i>
+    </div>
+
+    <div class="hud-bottom-left panel-glass">
+      <div class="vital-row">
+        <span class="k">VITALITY</span>
+        <div class="bar bar--hp"><div id="hp-fill" class="bar-fill bar-fill--hp"></div></div>
+        <b id="hp-text">100 / 100</b>
+      </div>
+      <div class="vital-row">
+        <span class="k">XP</span>
+        <div class="bar bar--xp"><div id="xp-fill" class="bar-fill bar-fill--xp"></div></div>
+        <b id="xp-text">LV 1</b>
+      </div>
+      <div class="ally-row" id="hud-allies"></div>
+    </div>
+
+    <div class="hud-bottom-center">
+      <div class="slot" id="slot-dash">
+        <kbd>SPACE</kbd><b>DASH</b><i id="dash-state">READY</i>
+      </div>
+      <div class="slot" id="slot-siphon">
+        <kbd>C</kbd><b>SIPHON</b><i id="siphon-state">OFF</i>
+        <div class="slot-charge"><span id="siphon-fill"></span></div>
+      </div>
+      <div class="slot slot--ult" id="slot-ult">
+        <kbd>Q / RMB</kbd><b id="ult-name">LATVERIAN BLAST</b><i id="ult-state">READY</i>
+        <div class="slot-charge"><span id="ult-fill"></span></div>
+      </div>
+    </div>
+
+    <div class="hud-bottom-right">
+      <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> MOVE</span>
+      <span><kbd>MOUSE</kbd> AIM · <kbd>LMB</kbd> FIRE</span>
+      <span><kbd>C</kbd> SIPHON · <kbd>Q</kbd> ULTIMATE</span>
+      <span><kbd>SPACE</kbd> DASH · <kbd>ESC</kbd> PAUSE</span>
+    </div>
+  </div>
+
+  <!-- ============================ LEVEL UP ============================ -->
+  <section id="levelup-overlay" class="overlay" hidden>
+    <div class="levelup-box">
+      <span class="eyebrow" id="levelup-eyebrow">LEVEL UP // CHOOSE ONE</span>
+      <h2 id="levelup-title">SOVEREIGN ASCENSION</h2>
+      <div id="levelup-cards" class="cards"></div>
+      <p class="hint">Press <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> or click a card</p>
+    </div>
+  </section>
+
+  <!-- ============================ PAUSE ============================ -->
+  <section id="pause-overlay" class="overlay" hidden>
+    <div class="pause-box panel-glass">
+      <span class="eyebrow">SIMULATION PAUSED</span>
+      <h2>DOOM WAITS FOR NO ONE</h2>
+      <div class="pause-actions">
+        <button id="pause-resume" class="btn btn--primary" type="button">RESUME</button>
+        <button id="pause-retry" class="btn" type="button">RESTART STAGE</button>
+        <button id="pause-armory" class="btn" type="button">RETURN TO WAR TABLE</button>
+      </div>
+      <p class="hint">Click RESUME to lock the mouse and re-enter the arena.</p>
+    </div>
+  </section>
+
+  <!-- ============================ RESULT ============================ -->
+  <section id="result-overlay" class="overlay" hidden>
+    <div class="result-box panel-glass">
+      <span class="eyebrow" id="result-eyebrow">STAGE 01</span>
+      <h2 id="result-title">VICTORY</h2>
+      <div id="result-stars" class="result-stars">★★★</div>
+      <div id="result-starbreak" class="starbreak"></div>
+      <div class="result-stats">
+        <div><span>KILLS</span><b id="rs-kills">0</b></div>
+        <div><span>STEALS</span><b id="rs-steals">0</b></div>
+        <div><span>SCORE</span><b id="rs-score">0</b></div>
+        <div><span>KILL NS</span><b id="rs-killns">+0</b></div>
+        <div><span>BOUNTY</span><b id="rs-bounty">+0</b></div>
+        <div><span>FIRST CLEAR</span><b id="rs-first">+0</b></div>
+        <div id="rs-replay-row"><span>REPLAY</span><b id="rs-replay">+0</b></div>
+        <div class="total"><span>TOTAL NS</span><b id="rs-total">+0</b></div>
+      </div>
+      <p id="result-hint" class="result-hint"></p>
+      <div class="result-actions">
+        <button id="result-next" class="btn btn--primary" type="button">NEXT STAGE ▸</button>
+        <button id="result-retry" class="btn" type="button">RETRY</button>
+        <button id="result-map" class="btn" type="button">WAR TABLE</button>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="./src/game/game.js"></script>
+</body>
+</html>
