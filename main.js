@@ -585,7 +585,10 @@ function openNodePopup(id) {
       </div>
       <p class="popup__rewards"><span>FIRST CLEAR <b>${firstTxt}</b></span><span>REPLAY <b>${replayTxt}</b></span></p>
       ${unlocked
-        ? `<button type="button" class="comic-btn popup__play" data-popup="play">PLAY STAGE <span aria-hidden="true">&#9654;</span></button>`
+        ? `<div class="popup__actions">
+             <a class="comic-btn popup__play" href="./3d-shooter/index.html?mode=play&node=${node.id}" data-play3d>PLAY STAGE <span aria-hidden="true">&#9654;</span></a>
+             <button type="button" class="comic-btn comic-btn--ghost popup__play2d" data-popup="play">PLAY 2D CLASSIC</button>
+           </div>`
         : `<span class="popup__locked">LOCKED // CLEAR STAGE ${pad2(node.id - 1)} TO UNLOCK</span>`}
     `;
   } else {

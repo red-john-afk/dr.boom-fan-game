@@ -121,3 +121,29 @@ Result source: `window.__doom3d` state probes and screenshots `shots/v4-*.png`.
 7. Cloth teleport guard added after seeing the cape flare on `teleport()` in v4-02; re-checked on stage 2 start (`shots/v5-01-sanctum.png`, cape hangs naturally).
 8. Hub map: chapter cards were clipped at 1280×720 (pre-existing flex shrink); fixed and re-shot in `shots/v5-02-hub-fixed.png`.
 9. Stage 2 (Sanctum): boots with dusk preset, pause(true/false) round-trip OK, no errors in any run.
+
+## M8 — Direct Play entry + Vercel static path fix (branch `3d-play-stage`)
+
+Goal: root **Play Stage** must open a playable 3D stage on a static host (Vercel) while `3d-shooter/` stays a clean sub-folder.
+
+### Root causes (Vercel showed no 3D)
+1. Branch mismatch: Vercel Production serves `main` (`2e7cd89`, 2D only). The 3D files lived only on `3d-roster-v1` (`6e74004`).
+2. Root `index.html` / `main.js` had no link to `3d-shooter/` at all: the node popup "PLAY STAGE" button called the 2D `launchStage(id)`.
+3. `3d-shooter/index.html` (the only path a root link would hit) booted `src/main.js` → `startViewer()` only; it ignored `?mode=play`, so it could never open a stage.
+4. Static-path audit: every relative import in `3d-shooter/src` resolves with exact Linux case (`79` files, `0` missing, `0` case mismatches; `materials.js -> ./shaders.js?v=3` query is valid). Root link uses `./3d-shooter/index.html?mode=play&node=N` (no bare `/3d-shooter` trailing-slash URL). No 404s, syntax errors or shader errors on boot.
+
+### Changes
+- `main.js` (root): node popup now shows **PLAY STAGE** → `./3d-shooter/index.html?mode=play&node=<id>` (anchor) + secondary **PLAY 2D CLASSIC** button → existing 2D `launchStage(id)`. `style.css`: `.popup__actions`, `.popup__play2d` styles.
+- `3d-shooter/src/main.js`: reads `URLSearchParams`; `?mode=play&node=N` boots `startPlay({node})`, default / `?mode=viewer` boots the unchanged showcase viewer.
+- `3d-shooter/src/play/playMode.js` (new): direct playable stage — Midtown arena (`core/arena.js`), Dr. Doom unarmed (WASD/arrows, jump, crouch, F5 camera 3P BACK → 3P FRONT → 1P HANDS hands pass, LMB/F palm burst, G/RMB melee strike), enemies built only from the 7 verified hero rigs and scaled by node/wave, chase → windup → strike AI, projected HP bars, waves from `campaign.js`, victory/defeat overlay with Next Node / Retry / ← Menu (`../index.html`), touch joystick + buttons on coarse/narrow screens, DPR ≤ 2, ResizeObserver, `dispose()`, collisions/bounds so the player cannot leave the map or float (y from `arena.sampleHeight`).
+- `3d-shooter/src/play/play.css` (new): play HUD + viewer chrome hidden via `body.is-play`.
+- `3d-shooter/index.html`: loads `play.css` (viewer unchanged otherwise). `3d-shooter/play.html` (full roguelite) untouched.
+- `localStorage`: play mode never reads or writes profiles; 2D play verified to leave `doom_sovereign_profiles_v1` unchanged.
+
+### Verification (cloud browser, software GL)
+- Flow A: root → enter `smoketester` → node 1 popup → PLAY STAGE anchor href `./3d-shooter/index.html?mode=play&node=1` → play boots (`node 1`, 3 waves, first enemy spawned, `lastError: null`) → W moved z 3.6→2.91, Space jump y 0.42, F5 cycled 3P FRONT → 1P HANDS → 3P BACK, F/LMB palm burst bolts, strike dropped two spiders 52→26 HP, enemies damaged the idle player (84 HP, then defeat) → wave clear ×3 → VICTORY overlay → NEXT NODE → node 2 (SANCTUM, dusk) → DEFEAT overlay (next hidden) → RETRY resets to wave 1 / 100 HP → ← Menu returns to `/index.html`. 0 console errors, 0 failed requests.
+- Flow B: `/3d-shooter/index.html` viewer boots (Hulk, panels visible, `prompt 0`, boot 1087 ms), 0 errors.
+- Flow C: root → node 1 → PLAY 2D CLASSIC → 2D HUD `NODE 01 // NYC`, `100/100`, profile intact, 0 errors.
+- Flow D: 390×844 portrait: no overflow, canvas 390×844, touch pad shown; synthetic joystick drag y=1 moved player 3.6→−0.43; PALM BURST hold fires, STRIKE/JUMP/CAM/CROUCH buttons work; victory card fits (18..372 px). Desktop 1280×720 screenshot also checked.
+- Static: all 9 enemy types used by nodes 1–12 map to builders and files under `3d-shooter/src/character/` (0 missing).
+- Notes: viewer rigs are heavy (~544k tris / ~836 calls with 3 Spider-Man rigs + shadows), so cloud software GL runs ~0.5 fps; real-GPU FPS not measured here.

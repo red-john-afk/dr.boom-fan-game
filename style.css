@@ -2433,9 +2433,24 @@ kbd {
   color: #006b3c;
 }
 
+.popup__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
 .popup__play {
+  display: inline-block;
   font-size: 27px;
   padding: 9px 28px 11px;
+  text-decoration: none;
+}
+
+.popup__play2d {
+  font-size: 14px;
+  padding: 8px 14px;
+  text-decoration: none;
 }
 
 .popup__locked {
@@ -3002,6 +3017,11 @@ kbd {
   .popup__play {
     font-size: 23px;
     padding: 9px 20px 11px;
+  }
+
+  .popup__play2d {
+    font-size: 13px;
+    padding: 7px 12px;
   }
 
   .popup__locked {
